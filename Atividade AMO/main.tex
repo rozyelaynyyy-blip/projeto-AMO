@@ -61,25 +61,25 @@ Avaliar como a escolha do detector de \textit{drift} altera o desempenho prediti
 \subsection{\large Objetivos Específicos}
 \begin{itemize}
     \item Tornar o detector um parâmetro trocável na implementação pública do CDCMS.CIL, mantendo o restante do método fixo.
-    \item Comparar detectores clássicos e um detector próprio para dados desbalanceados em \textit{streams} artificiais com pontos de \textit{drift} conhecidos.
+    \item Comparar detectores clássicos DDM, ADWIN, HDDM e um detector próprio para dados desbalanceados DDM-OCI, em \textit{streams} artificiais com pontos de \textit{drift} conhecidos.
     \item Relacionar a qualidade da detecção com o uso efetivo da diversidade heterogênea e com o \textit{recall} de cada classe.
 \end{itemize}
 
 \section{\large Justificativa}
 
-Toda a vantagem do CDCMS.CIL, que é reaproveitar modelos passados após um \textit{drift}, só é acionada quando o detector dispara. Alarmes falsos fazem o método descartar modelos ainda úteis, e \textit{drifts} perdidos o reduzem a um comitê homogêneo comum. O desbalanceamento agrava os dois casos: detectores que monitoram o erro global são dominados pela classe majoritária e podem não perceber mudanças na minoritária \cite{wang2013ddmoci}. Como o artigo usa um único detector, não se sabe quanto do desempenho vem da diversidade e quanto vem da detecção.
+Uma das vantagem do CDCMS.CIL, que é reaproveitar modelos passados após um \textit{drift}, só é acionada quando o detector dispara. Alarmes falsos fazem o método descartar modelos ainda úteis, e \textit{drifts} perdidos o reduzem a um comitê homogêneo comum. Como o artigo usa um único detector, não se sabe quanto do desempenho vem da diversidade e quanto vem da detecção, por este motivo propomos variar apenas o detector, e medir a qualidade da detecção e a predição em \textit{streams} artificiais com drifts conhecidos.
 
 \section{\large Experimento Proposto}
 
-Usaremos a implementação dos autores, em MOA, na variante CDCMS.CIL$^{\mathrm{GMean}}_{\mathrm{OS}}$, com os hiperparâmetros do artigo. Variará apenas o detector: o original, DDM \cite{gama2004ddm}, ADWIN, HDDM e DDM-OCI \cite{wang2013ddmoci}, que monitora o \textit{recall} da classe minoritária.
+Usaremos a implementação dos autores, em MOA, na variante CDCMS.CIL$^{\mathrm{GMean}}_{\mathrm{OS}}$, com os hiperparâmetros do artigo. Variará apenas o detector: o original, DDM \cite{gama2004ddm}, ADWIN, HDDM e DDM-OCI \cite{wang2013ddmoci}.
 
-Os dados serão \textit{streams} artificiais gerados no MOA com os geradores do artigo de referência: STAGGER (\textit{drifts} abruptos e recorrentes, em que a diversidade heterogênea ajudou), SEA (\textit{drifts} suaves, quase não detectados) e Agrawal (problema mais complexo). Cada gerador terá \textit{drift} abrupto e gradual e razões de desbalanceamento 0,5:0,5, 0,8:0,2 e 0,9:0,1, totalizando 18 \textit{streams}, com tamanho e posições dos \textit{drifts} iguais aos do material suplementar dos autores. Usamos dados artificiais porque as posições dos \textit{drifts} são conhecidas, o que permite medir alarmes falsos e atraso. Não há divisão entre treino e teste: a avaliação é prequencial (\textit{test-then-train}), e todos os detectores recebem os mesmos \textit{streams}, com as mesmas sementes, em 10 a 30 execuções.
+Os dados serão \textit{streams} artificiais gerados no MOA com os geradores do artigo de referência: STAGGER (\textit{drifts} abruptos e recorrentes, em que a diversidade heterogênea ajudou), SEA (\textit{drifts} suaves, quase não detectados) e Agrawal (problema mais complexo). Cada gerador terá \textit{drift} abrupto e gradual e razões de desbalanceamento 0,5:0,5, 0,8:0,2 e 0,9:0,1, totalizando 18 \textit{streams}, com tamanho e posições dos \textit{drifts} iguais aos do material suplementar dos autores. Usaremos dados artificiais porque as posições dos \textit{drifts} são conhecidas, o que permite medir alarmes falsos e atraso. Não há divisão entre treino e teste: a avaliação é prequencial (\textit{test-then-train}), e todos os detectores recebem os mesmos \textit{streams}, com as mesmas sementes, em 10 a 30 execuções.
 
 As métricas preditivas são o G-Mean com decaimento temporal e o \textit{recall} de cada classe, medidos de forma prequencial. Para a detecção, um alarme dentro de uma janela de tolerância após um \textit{drift} real conta como detecção verdadeira, e os demais como alarmes falsos. Calculamos a taxa de alarmes falsos, a de \textit{drifts} perdidos e o atraso médio, e comparamos os detectores com os testes de Friedman e Nemenyi.
 
 \section{\large Resultados Esperados}
 
-Esperamos que detectores baseados no erro global (como o DDM) percam mais \textit{drifts} conforme o desbalanceamento aumenta, e que o DDM-OCI detecte mais, porém com mais alarmes falsos. No SEA, detectores mais sensíveis (ADWIN, HDDM) devem acionar mais a diversidade heterogênea e melhorar o G-Mean. Esperamos também um compromisso entre sensibilidade e alarmes falsos, sem um detector melhor em todos os cenários, o que permitirá recomendar o detector conforme o tipo de \textit{drift} e o desbalanceamento.
+Esperamos que detectores baseados no erro global, como o DDM, percam mais \textit{drifts} conforme o desbalanceamento aumenta, e que o DDM-OCI detecte mais, porém com mais alarmes falsos. No SEA, detectores mais sensíveis (ADWIN, HDDM) devem acionar mais a diversidade heterogênea e melhorar o G-Mean. Esperamos também que nenhum detector seja o melhor em todos os cenários, o que permitirá recomendar um conforme o tipo de \textit{drift} e o desbalanceamento.
 
 \bibliography{referencias}
 
