@@ -1,0 +1,13 @@
+# Arquivos auxiliares do LaTeX
+*.aux
+*.log
+*.blg
+*.bbl
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.out
+*.toc
+
+# Cópia compactada da pasta
+*.zip
