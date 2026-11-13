@@ -53,7 +53,7 @@
 
 Em aprendizado on-line, os dados chegam como um fluxo contínuo e costumam apresentar dois problemas ao mesmo tempo: mudança de conceito (\textit{concept drift}) e desbalanceamento de classes. \citeonline{chiu2025value} propuseram o CDCMS.CIL, um \textit{ensemble} para esse cenário. O método mantém uma memória de modelos de conceitos passados, a diversidade heterogênea e, quando um \textit{drift} é detectado, recupera os modelos mais relevantes para se adaptar rápido. Os autores concluem, porém, que o método depende demais do detector de \textit{drift}: alarmes falsos prejudicaram o desempenho no \textit{stream} Luxembourg, e os \textit{drifts} suaves do SEA quase não foram detectados, deixando a parte heterogênea do método quase sem uso.
 
-Para analisar mais profundamentecomo como os detectores afetam o desempenho, propomos variar apenas o detector, mantendo o restante do método fixo, e medir a qualidade da detecção e a predição em streams artificiais com drifts conhecidos.
+Para analisar mais profundamente como os detectores afetam o desempenho, propomos variar apenas o detector, mantendo o restante do método fixo, e medir a qualidade da detecção e a predição em streams artificiais com drifts conhecidos.
 
 \subsection{\large Objetivo Geral}
 Avaliar como a escolha do detector de \textit{drift} altera o desempenho preditivo do CDCMS.CIL e a quantidade de alarmes falsos e de \textit{drifts} perdidos em \textit{streams} desbalanceados.
