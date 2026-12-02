@@ -35,33 +35,47 @@ No piloto, cada execução levou de 5 a 80 minutos (média de 15) e usou até ~0
 de memória. As mais lentas são as com muitos alarmes (HDDM_W no Agrawal, DDM-OCI
 no STAGGER balanceado), porque cada alarme dispara o agrupamento EM da memória.
 
-## Rodando no cluster do CIn
+## Rodando no cluster do CIn (Apuana)
 
-1. Copie esta pasta para o cluster (por exemplo, `git clone` do repositório).
-2. No nó de login, crie o ambiente (uma vez). Se o cluster usa *modules*,
-   carregue antes um Python 3.10 ou mais novo (`module avail python`):
+O experimento completo foi executado no Apuana (`ssh apuana`, nó de login
+`slurm-client1.cin.ufpe.br`). Passos:
+
+1. Copie esta pasta para o cluster, por exemplo:
 
    ```bash
-   cd experimento
+   rsync -az --exclude .venv --exclude 'results*' --exclude 'logs*' \
+       experimento/ apuana:projeto-AMO-drift/experimento/
+   ```
+
+2. No nó de login, crie o ambiente (uma vez). O Apuana tem Python 3.10; o script
+   instala o Python 3.12.3 na pasta do usuário com `uv` (precisa de internet,
+   que o nó de login tem) e roda o teste automatizado:
+
+   ```bash
+   cd projeto-AMO-drift/experimento
    bash cluster/setup_env.sh
    ```
 
-3. Veja as partições disponíveis com `sinfo -s` e submeta o experimento:
+3. Submeta o experimento:
 
    ```bash
-   PARTITION=nome_da_particao bash cluster/submit.sh 1-10     # 10 sementes
+   bash cluster/submit.sh 1-10     # 10 sementes = 1.080 execuções
    ```
 
-   Variáveis opcionais: `CHUNK` (configurações por tarefa, padrão 2) e
-   `MAX_PARALLEL` (tarefas simultâneas, padrão 100). Os logs ficam em `logs/`.
+   A QOS da partição `short-simple` limita cada usuário a **4 jobs
+   simultâneos, 48 CPUs e 64 GB**. Por isso o `submit.sh` divide a lista em 4
+   fatias e submete 4 jobs de 12 CPUs; dentro de cada job, `run_local.py` roda 12
+   execuções em paralelo. Variáveis opcionais: `NJOBS`, `CPUS`, `MEM`,
+   `PARTITION`, `RESULTS_DIR`.
 
 4. Acompanhe: `squeue -u $USER` e `ls results/*.json | wc -l` (meta: 1.080).
    Se algo falhar, rode o mesmo `submit.sh` de novo: execuções já concluídas
    são puladas.
 
-5. Gere as tabelas e figuras e recompile o relatório:
+5. Traga os resultados, gere as tabelas e figuras e recompile o relatório:
 
    ```bash
+   rsync -az apuana:projeto-AMO-drift/experimento/results/ results/
    .venv/bin/python analyze.py --results results --out "../Atividade AMO/resultados"
    cd "../Atividade AMO" && latexmk -pdf relatorio.tex
    ```

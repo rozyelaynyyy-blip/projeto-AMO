@@ -10,6 +10,7 @@ Gera em --out:
   tab_deteccao.tex            drifts perdidos, alarmes falsos e atraso
   tab_ranks.tex               ranks médios de Friedman e distância crítica de Nemenyi
   tab_uso.tex                 uso da diversidade heterogênea (NH e recuperações)
+  tab_wilcoxon.tex            ADWIN (original) contra cada detector, por razão (Wilcoxon pareado)
   numeros.tex                 macros com números citados no texto
   fig_curvas.pdf              G-Mean ao longo do tempo (semente 1)
   fig_tradeoff.pdf            alarmes falsos x drifts perdidos
@@ -255,6 +256,36 @@ def figures(df, series, dets, out):
     plt.close(fig)
 
 
+def table_wilcoxon(df, dets, ref="adwin"):
+    """Diferença média de G-Mean (ref - detector) e p-valor do teste de Wilcoxon
+    pareado por (stream, drift, semente), para cada razão de desbalanceamento."""
+    others = [d for d in dets if d != ref]
+    if ref not in dets or df.seed.nunique() < 2 or not others:
+        return "% são necessárias várias sementes para esta tabela\n"
+    piv = df.pivot_table(index=["stream", "drift", "ir", "seed"], columns="detector",
+                         values="gmean")
+    lines = [r"\begin{tabular}{@{}l" + "cc" * len(IRS) + r"@{}}", r"\toprule",
+             "& " + " & ".join(r"\multicolumn{2}{c}{" + IR_LABEL[ir] + "}" for ir in IRS) + r" \\",
+             " ".join(r"\cmidrule(lr){%d-%d}" % (2 + 2 * k, 3 + 2 * k) for k in range(len(IRS))),
+             "Detector & " + " & ".join([r"$\Delta$ & $p$"] * len(IRS)) + r" \\", r"\midrule"]
+    for det in others:
+        cells = []
+        for ir in IRS:
+            q = piv.xs(ir, level="ir")[[ref, det]].dropna()
+            diff = q[ref] - q[det]
+            try:
+                pv = stats.wilcoxon(q[ref], q[det]).pvalue
+            except ValueError:
+                pv = float("nan")
+            ptxt = f"{pv:.1e}".replace(".", ",") if pv < 0.05 else fmt(pv, 2)
+            if pv < 0.05:
+                ptxt = r"\textbf{" + ptxt + "}"
+            cells += [("+" if diff.mean() > 0 else "") + fmt(diff.mean(), 3), ptxt]
+        lines.append(f"{LABELS[det]} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results")
@@ -276,6 +307,7 @@ def main():
     ranks_tex, res = table_ranks(df, dets)
     (out / "tab_ranks.tex").write_text(ranks_tex)
     (out / "tab_uso.tex").write_text(table_usage(df, dets))
+    (out / "tab_wilcoxon.tex").write_text(table_wilcoxon(df, dets))
     figures(df, series, dets, out)
 
     seeds = sorted(df.seed.unique())

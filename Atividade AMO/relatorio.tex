@@ -41,8 +41,7 @@
 \vspace{0.4cm}
 
 \begin{center}
-    {\Large\textbf{Relatório do Projeto de Aprendizado de Máquina On-line}}\\[0.3cm]
-    {\large Impacto do Detector de Drift no CDCMS.CIL}\\[0.3cm]
+    {\Large\textbf{Impacto do Detector de Drift no CDCMS.CIL}}\\[0.3cm]
     Rozyelayny Nascimento \quad Letícia De Albuquerque S. Leitão
 \end{center}
 
@@ -173,42 +172,73 @@ Os hiperparâmetros são os valores padrão do código dos autores, iguais para 
 
 \textbf{Qualidade da detecção.} Para cada \textit{drift} real na posição $p$, com largura $w$, consideramos a janela $[p - w/2,\ p + w/2 + \Delta]$, com tolerância $\Delta = 5.000$ exemplos (um quarto de conceito). O \textit{drift} é \textbf{detectado} se houver alarme nessa janela, e o \textbf{atraso} é a distância entre o primeiro desses alarmes e $p$. Todo alarme que não é a primeira detecção de algum \textit{drift} conta como \textbf{alarme falso}, inclusive alarmes repetidos logo após um \textit{drift} verdadeiro, já que cada alarme reinicia o comitê principal. Reportamos a porcentagem de \textit{drifts} perdidos, os alarmes falsos por 1.000 exemplos e o atraso médio.
 
-\textbf{Comparação estatística.} Os detectores são comparados pelo teste de Friedman seguido do pós-teste de Nemenyi \cite{demsar2006statistical}, usando os 18 \textit{streams} como blocos e $\alpha = 0{,}05$.
+\textbf{Comparação estatística.} Os detectores são comparados pelo teste de Friedman seguido do pós-teste de Nemenyi \cite{demsar2006statistical}, usando os 18 \textit{streams} (média das sementes) como blocos e $\alpha = 0{,}05$. Como complemento, o ADWIN original é comparado com cada configuração pelo teste de Wilcoxon pareado, para cada razão de desbalanceamento, sobre os pares (\textit{stream}, \textit{drift}, semente).
 
 \subsection{Protocolo e execução}
 
-Cada combinação de detector e \textit{stream} (108 configurações) é executada com várias sementes; a semente controla tanto a geração do \textit{stream} quanto o modelo, então todos os detectores recebem exatamente os mesmos dados. O experimento foi organizado em duas etapas:
+Cada combinação de detector e \textit{stream} (108 configurações) foi executada com 10 sementes, num total de \NumExecucoes\ execuções. A semente controla tanto a geração do \textit{stream} quanto o modelo, então, para cada semente, todos os detectores recebem exatamente os mesmos dados. O experimento teve duas etapas:
 
 \begin{itemize}
-    \item \textbf{Piloto local}: as 108 configurações com uma semente, num computador com 8 núcleos, para validar o código, estimar o custo e obter resultados preliminares. Os resultados da Seção~\ref{sec:resultados} vêm desta etapa.
-    \item \textbf{Execução completa no cluster do CIn}: 10 sementes (1.080 execuções), ou 30 se houver tempo, distribuídas por um \textit{job array} do SLURM. As execuções são independentes, ficam em arquivos separados e podem ser retomadas se interrompidas. Ao final, o script \texttt{analyze.py} regenera todas as tabelas e figuras deste relatório.
+    \item \textbf{Piloto local.} As 108 configurações com a semente 1, num computador com 8 núcleos, para validar o código e estimar o custo.
+    \item \textbf{Execução completa no cluster do CIn.} As 10 sementes, no cluster Apuana, via SLURM. Os resultados deste relatório vêm desta etapa.
 \end{itemize}
 
-No piloto, uma execução levou em média \TempoMedioMin\ minutos (máximo de \TempoMaxMin\ minutos), num total de \TempoTotalHoras\ horas de processamento. Com 10 sementes, a execução completa deve somar cerca de 10 vezes isso, distribuídas entre os nós do cluster. Esses tempos foram medidos com 7 execuções simultâneas num computador de 8 núcleos. Por causa das execuções mais longas, cada tarefa do SLURM recebe 2 configurações, com limite de 6 horas.
+A execução no cluster exigiu três ajustes, registrados nos scripts da pasta \texttt{experimento/cluster/}:
+
+\begin{enumerate}
+    \item \textbf{Versão do Python.} O Apuana oferece Python 3.10, e as versões de \textit{scipy} e \textit{matplotlib} usadas exigem 3.11 ou mais. O script \texttt{setup\_env.sh} instala o Python 3.12.3 (a mesma versão do piloto) na pasta do usuário com o gerenciador \texttt{uv}, sem permissão de administrador, e cria o ambiente com as mesmas versões de bibliotecas.
+    \item \textbf{Limite de jobs por usuário.} A QOS da partição \texttt{short-simple} permite a cada usuário no máximo 4 jobs simultâneos, 48 CPUs e 64~GB de memória. Um \textit{job array} com uma configuração por tarefa ficaria restrito a 4 execuções simultâneas. Por isso, a lista de configurações foi dividida em 4 fatias, cada uma executada por um job com 12 CPUs que roda 12 configurações em paralelo, totalizando 48 execuções simultâneas.
+    \item \textbf{Rebalanceamento.} Um dos nós, compartilhado com outros usuários, ficou bem mais lento que os demais. Quando os outros três jobs terminaram, as configurações ainda não iniciadas da fatia lenta foram redistribuídas em três novos jobs. Isso é seguro porque cada execução grava um arquivo próprio e execuções já concluídas são puladas.
+\end{enumerate}
+
+\textbf{Reprodutibilidade.} As 108 execuções da semente 1 no cluster produziram resultados idênticos aos do piloto local: mesmo G-Mean, mesmos alarmes e mesmas curvas. A implementação é, portanto, determinística e independente da máquina.
+
+\textbf{Custo.} No cluster, uma execução levou em média \TempoMedioMin\ minutos, com máximo de \TempoMaxMin\ minutos, num total de \TempoTotalHoras\ horas de processamento. O experimento completo levou cerca de 8 horas e 45 minutos de tempo real.
 
 % ======================================================================
 \section{Resultados}\label{sec:resultados}
 
-\textbf{Atenção:} os números abaixo vêm do piloto, com \NumSementes\ semente (\NumExecucoes\ execuções). Eles indicam tendências, mas a comparação estatística só é confiável com as várias sementes da execução no cluster. As tabelas e figuras são geradas automaticamente e serão substituídas pelos resultados completos.
+Todos os números são médias das 10 sementes. O desvio-padrão do G-Mean entre sementes é pequeno na maioria das configurações (mediana de 0,011). O maior valor é 0,135, no HDDM$_W$ no STAGGER abrupto balanceado.
 
 \subsection{Desempenho preditivo}
 
-A Tabela~\ref{tab:gmean} mostra que as diferenças de G-Mean entre detectores dependem muito do \textit{stream}. No SEA, todos os detectores ficam a menos de 0,02 um do outro, e a configuração sem detector está sempre entre as melhores. No STAGGER e no Agrawal as diferenças são maiores. Os piores casos são o HDDM$_W$ e o DDM-OCI no STAGGER balanceado (G-Mean entre 0,48 e 0,60, contra cerca de 0,90 dos demais) e o HDDM$_W$ no Agrawal com razão 0,9:0,1 (0,64 no \textit{drift} abrupto). Nenhum detector é o melhor em todos os cenários: o melhor resultado se divide entre ADWIN, DDM, HDDM$_A$, DDM-OCI e a configuração sem detector.
+A Tabela~\ref{tab:gmean} mostra que as diferenças de G-Mean entre detectores dependem muito do \textit{stream}:
 
-A Tabela~\ref{tab:recall} agrega os resultados por razão de desbalanceamento. Com classes balanceadas, HDDM$_A$ (0,847) e DDM (0,844) têm o maior G-Mean, e o DDM-OCI tem o menor (0,678). Com razão 0,9:0,1, a ordem se inverte: o DDM-OCI tem o maior G-Mean (0,834) e o maior \textit{recall} da classe minoritária (0,828), seguido do ADWIN (0,828 e 0,804). O DDM e o HDDM$_A$, bons no caso balanceado, caem para 0,815 e 0,814, com \textit{recall} minoritário abaixo de 0,79.
+\begin{itemize}
+    \item \textbf{SEA.} Todas as configurações ficam a menos de 0,02 uma da outra, inclusive a sem detector.
+    \item \textbf{STAGGER e Agrawal.} As diferenças são maiores. Os piores casos são o DDM-OCI no STAGGER balanceado (0,44 no \textit{drift} abrupto e 0,51 no gradual, contra 0,87 a 0,93 dos demais) e o HDDM$_W$ no Agrawal com razão 0,9:0,1 (0,65 e 0,64, contra 0,70 a 0,75).
+\end{itemize}
 
-No teste de Friedman sobre os 18 \textit{streams} (Tabela~\ref{tab:ranks}), as diferenças de G-Mean são significativas ($p = \FriedmanPGMean$). Os melhores ranks médios são do HDDM$_A$ (2,72) e do ADWIN original (2,83), e o pior é do HDDM$_W$ (5,00). Com DC de \NemenyiCD, apenas o HDDM$_W$ difere significativamente do HDDM$_A$ e do ADWIN; os demais pares não se distinguem com uma semente. Para os \textit{recalls} de cada classe isoladamente, o teste de Friedman não é significativo ($p = 0{,}10$ e $0{,}21$).
+O melhor resultado em cada \textit{stream} se divide entre todas as configurações exceto o HDDM$_W$.
+
+A Tabela~\ref{tab:recall} agrega os resultados por razão de desbalanceamento:
+
+\begin{itemize}
+    \item \textbf{Classes balanceadas.} DDM e HDDM$_A$ têm o maior G-Mean (0,845), seguidos de ADWIN (0,840) e da configuração sem detector (0,838). O DDM-OCI tem o menor (0,675).
+    \item \textbf{Razão 0,9:0,1.} O DDM-OCI passa a ter o maior G-Mean (0,833) e o maior \textit{recall} da classe minoritária (0,828), seguido do ADWIN (0,825 e 0,803) e da configuração sem detector (0,820 e 0,809). DDM e HDDM$_A$ caem para 0,815 e 0,811, com \textit{recall} minoritário abaixo de 0,79.
+\end{itemize}
+
+Os testes estatísticos confirmam essas diferenças:
+
+\begin{itemize}
+    \item \textbf{Teste de Friedman sobre os 18 \textit{streams}} (Tabela~\ref{tab:ranks}). As diferenças de G-Mean são significativas ($p = \FriedmanPGMean$). O ADWIN original tem o melhor rank médio (2,56), seguido do HDDM$_A$ (2,94), da configuração sem detector (3,31), do DDM-OCI (3,33) e do DDM (3,64). O HDDM$_W$ tem o pior (5,22) e, pela DC de Nemenyi (\NemenyiCD), é significativamente pior que todos, exceto o DDM. Os demais pares não se distinguem pelo Nemenyi. No \textit{recall} da classe minoritária as diferenças também são significativas ($p = 0{,}003$): a configuração sem detector tem o melhor rank (2,64) e o HDDM$_W$ o pior (5,11). No \textit{recall} da classe majoritária, não há diferença significativa ($p = 0{,}14$).
+    \item \textbf{Comparação pareada com o ADWIN original} (Tabela~\ref{tab:wilcoxon}), com 60 pares (\textit{stream}, \textit{drift}, semente) por razão de desbalanceamento:
+    \begin{itemize}
+        \item com classes balanceadas, o ADWIN não difere de DDM, HDDM$_A$ e da configuração sem detector, e supera HDDM$_W$ e DDM-OCI;
+        \item com razão 0,9:0,1, o ADWIN supera DDM ($+0{,}010$), HDDM$_A$ ($+0{,}014$) e HDDM$_W$ ($+0{,}039$), e é superado apenas pelo DDM-OCI ($-0{,}008$, $p < 10^{-4}$).
+    \end{itemize}
+\end{itemize}
 
 \begin{table}[H]
 \centering
-\caption{G-Mean médio com decaimento temporal. Em negrito, o melhor detector de cada \textit{stream}.}
+\caption{G-Mean médio com decaimento temporal (média de \NumSementes\ sementes). Em negrito, o melhor detector de cada \textit{stream}.}
 \label{tab:gmean}
 \resizebox{\textwidth}{!}{\input{resultados/tab_gmean.tex}}
 \end{table}
 
 \begin{table}[H]
 \centering
-\caption{\textit{Recall} médio da classe 0 (majoritária) e da classe 1 (minoritária) e G-Mean, por razão de desbalanceamento (média dos três \textit{streams} e dos dois tipos de \textit{drift}).}
+\caption{\textit{Recall} médio da classe 0 (majoritária) e da classe 1 (minoritária) e G-Mean, por razão de desbalanceamento (média dos três \textit{streams}, dos dois tipos de \textit{drift} e das sementes).}
 \label{tab:recall}
 \resizebox{\textwidth}{!}{\input{resultados/tab_recall.tex}}
 \end{table}
@@ -221,21 +251,29 @@ No teste de Friedman sobre os 18 \textit{streams} (Tabela~\ref{tab:ranks}), as d
 \input{resultados/tab_ranks.tex}
 \end{table}
 
+\begin{table}[H]
+\centering
+\caption{ADWIN (original) contra cada configuração. $\Delta$: diferença média de G-Mean (ADWIN menos a configuração; positivo indica vantagem do ADWIN). $p$: teste de Wilcoxon pareado sobre 60 pares (\textit{stream}, \textit{drift}, semente); em negrito, $p < 0{,}05$.}
+\label{tab:wilcoxon}
+\small
+\input{resultados/tab_wilcoxon.tex}
+\end{table}
+
 \subsection{Qualidade da detecção}
 
 A Tabela~\ref{tab:deteccao} mostra comportamentos bem distintos por \textit{stream}:
 
 \begin{itemize}
-    \item \textbf{SEA.} É o \textit{stream} mais difícil para todos os detectores. Os conceitos diferem apenas no limiar de $x_1 + x_2$, e o ruído de 10\% mascara a mudança no erro. Com classes balanceadas, todos perdem de 75\% a 100\% dos \textit{drifts}. O ADWIN é o que menos perde nos casos desbalanceados (12\% e 25\%), com poucos alarmes falsos (até 0,06 por 1.000 exemplos) e atraso de cerca de 460 exemplos. O DDM perde todos os \textit{drifts} com razões 0,5:0,5 e 0,9:0,1.
-    \item \textbf{STAGGER.} Quase todos os \textit{drifts} são detectados, porque cada mudança de conceito inverte o rótulo de boa parte do espaço. Atrasos negativos aparecem porque, no \textit{drift} gradual, a mistura de conceitos começa antes do ponto central $p$ e a janela de detecção começa em $p - w/2$. O problema aqui são os alarmes falsos do DDM-OCI com classes balanceadas: 8,31 por 1.000 exemplos, ou cerca de 670 alarmes numa execução de 80 mil exemplos.
-    \item \textbf{Agrawal.} ADWIN, DDM e HDDM$_A$ detectam quase todos os \textit{drifts}, mas os alarmes falsos de DDM, HDDM$_A$ e HDDM$_W$ crescem com o desbalanceamento (HDDM$_A$: de 0,01 para 1,41 por 1.000 exemplos). O ADWIN mantém no máximo 0,12. O DDM-OCI tem o comportamento oposto: quase nenhum alarme falso com classes desbalanceadas (0,01), mas perde de 38\% a 62\% dos \textit{drifts}.
+    \item \textbf{SEA.} É o \textit{stream} mais difícil para todos os detectores. Os conceitos diferem apenas no limiar de $x_1 + x_2$, e o ruído de 10\% mascara a mudança no erro. Com classes balanceadas, todos perdem de 60\% a 100\% dos \textit{drifts}. Com classes desbalanceadas, o ADWIN é o que menos perde (21\% e 25\%), com poucos alarmes falsos (até 0,06 por 1.000 exemplos) e atraso de cerca de 530 exemplos. O DDM perde mais de 80\% dos \textit{drifts} em todas as razões.
+    \item \textbf{STAGGER.} Quase todos os \textit{drifts} são detectados, porque cada mudança de conceito inverte o rótulo de boa parte do espaço. Atrasos negativos aparecem porque, no \textit{drift} gradual, a mistura de conceitos começa antes do ponto central $p$ e a janela de detecção começa em $p - w/2$. O problema são os alarmes falsos do DDM-OCI com classes balanceadas: 8,65 por 1.000 exemplos, ou cerca de 690 alarmes numa execução de 80 mil exemplos.
+    \item \textbf{Agrawal.} Com o desbalanceamento, DDM e HDDM$_A$ passam a perder mais \textit{drifts} (de 0\% para cerca de 30\%) e a gerar mais alarmes falsos (DDM: de 0,05 para 0,87; HDDM$_A$: de 0,03 para 1,07 por 1.000 exemplos). O HDDM$_W$ quase não perde \textit{drifts}, mas chega a 1,54 alarme falso por 1.000 exemplos. O ADWIN perde de 9\% a 18\% dos \textit{drifts}, com no máximo 0,16 alarme falso por 1.000 exemplos. O DDM-OCI tem o comportamento oposto ao do HDDM$_W$: quase nenhum alarme falso com classes desbalanceadas (0,02), mas perde de 48\% a 56\% dos \textit{drifts}.
 \end{itemize}
 
-A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detector mais equilibrado: perde poucos \textit{drifts} sem gerar muitos alarmes falsos.
+A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detector mais equilibrado: perde relativamente poucos \textit{drifts} sem gerar muitos alarmes falsos.
 
 \begin{table}[H]
 \centering
-\caption{Qualidade da detecção por \textit{stream} e razão de desbalanceamento (média dos dois tipos de \textit{drift}). Perd.: \textit{drifts} não detectados; AF: alarmes falsos por 1.000 exemplos; Atraso: exemplos entre o \textit{drift} e a primeira detecção.}
+\caption{Qualidade da detecção por \textit{stream} e razão de desbalanceamento (média dos dois tipos de \textit{drift} e das sementes). Perd.: \textit{drifts} não detectados; AF: alarmes falsos por 1.000 exemplos; Atraso: exemplos entre o \textit{drift} e a primeira detecção.}
 \label{tab:deteccao}
 \resizebox{\textwidth}{!}{\input{resultados/tab_deteccao.tex}}
 \end{table}
@@ -243,19 +281,19 @@ A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detec
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\textwidth]{resultados/fig_tradeoff.pdf}
-\caption{Compromisso entre alarmes falsos e \textit{drifts} perdidos, por detector e razão de desbalanceamento (média dos \textit{streams}).}
+\caption{Compromisso entre alarmes falsos e \textit{drifts} perdidos, por detector e razão de desbalanceamento (média dos \textit{streams} e das sementes).}
 \label{fig:tradeoff}
 \end{figure}
 
 \subsection{Uso da diversidade heterogênea}
 
-Cada alarme fora do estado de \textit{drift} forma um novo comitê heterogêneo, por isso o número de NH formados acompanha quase exatamente o de alarmes (Tabela~\ref{tab:uso}). As recuperações de modelos crescem menos que os alarmes. Uma recuperação só ocorre quando se passam $b$ exemplos sem novo alarme, e alarmes muito próximos interrompem esse ciclo. Por exemplo, o DDM-OCI no STAGGER dispara em média 228 alarmes, mas faz só 7,7 recuperações.
+Cada alarme fora do estado de \textit{drift} forma um novo comitê heterogêneo, por isso o número de NH formados acompanha quase exatamente o de alarmes (Tabela~\ref{tab:uso}). As recuperações de modelos crescem menos que os alarmes, porque uma recuperação só ocorre quando se passam $b$ exemplos sem novo alarme, e alarmes muito próximos interrompem esse ciclo. Por exemplo, o DDM-OCI no STAGGER dispara em média 237 alarmes, mas faz só 8,1 recuperações.
 
 Dois resultados merecem destaque:
 
 \begin{itemize}
-    \item \textbf{O EM quase sempre escolheu um único grupo.} Nos 3.583 agrupamentos feitos após alarmes, isso ocorreu em 82\% dos casos. Nesse caso, o código original não escolhe representantes de grupos: forma o NH com modelos tirados em intervalos regulares da memória (em média 7,6 modelos). Na prática, portanto, a diversidade heterogênea vem mais da amostragem da memória do que do agrupamento por descritores.
-    \item \textbf{O custo computacional acompanha o número de alarmes.} Cada alarme dispara um EM com validação cruzada sobre até 100 modelos. A configuração sem detector é a mais rápida (5 a 10 minutos). O HDDM$_W$ no Agrawal leva em média 49,5 minutos, e a execução mais longa do piloto (DDM-OCI no STAGGER gradual balanceado, 692 alarmes) levou 79 minutos, dos quais 73 foram gastos em agrupamentos.
+    \item \textbf{O EM quase sempre escolheu um único grupo.} Isso ocorreu em 79\% dos 36.406 agrupamentos feitos após alarmes. Nesse caso, o código original não escolhe representantes de grupos: forma o NH com modelos tirados em intervalos regulares da memória (em média 7,4 modelos). Na prática, portanto, a diversidade heterogênea vem mais da amostragem da memória do que do agrupamento por descritores.
+    \item \textbf{O custo computacional acompanha o número de alarmes.} Cada alarme dispara um EM com validação cruzada sobre até 100 modelos. A configuração sem detector é a mais rápida (de 6 a 12 minutos em média por \textit{stream}). O HDDM$_W$ no Agrawal leva em média 61 minutos. A execução mais longa (DDM-OCI no STAGGER gradual balanceado, 760 alarmes) levou 222 minutos.
 \end{itemize}
 
 \begin{table}[H]
@@ -276,16 +314,29 @@ Dois resultados merecem destaque:
 % ======================================================================
 \section{Discussão}\label{sec:discussao}
 
-Comparamos os resultados do piloto com as expectativas da proposta.
+Comparamos os resultados com as expectativas da proposta.
 
 \begin{itemize}
-    \item \textbf{O DDM perde mais \textit{drifts} com o desbalanceamento?} Em parte. No Agrawal, os \textit{drifts} perdidos pelo DDM passam de 0\% (balanceado) para 25\% (desbalanceado), e o seu \textit{recall} minoritário médio é dos mais baixos com razão 0,9:0,1. No SEA, porém, o DDM perde quase tudo já com classes balanceadas, e no STAGGER detecta todos os \textit{drifts}. O desbalanceamento pesa menos do que a dificuldade de cada \textit{stream}.
-    \item \textbf{O DDM-OCI detecta mais, porém com mais alarmes falsos?} Não. Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios com razão 0,9:0,1. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}. Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. Ou seja, o DDM-OCI não deve ser usado sem desbalanceamento real.
-    \item \textbf{Detectores mais sensíveis melhoram o G-Mean no SEA?} Não foi observado. No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH mas não ganham G-Mean.
-    \item \textbf{Nenhum detector é o melhor em todos os cenários?} Sim. O melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento, e só o HDDM$_W$ se mostrou significativamente pior. Uma recomendação possível, ainda a confirmar com mais sementes: manter o ADWIN original, ou o HDDM$_A$, quando o desbalanceamento é moderado ou desconhecido; usar o DDM-OCI quando a classe minoritária é bem definida e rara; e evitar o HDDM$_W$.
+    \item \textbf{O DDM perde mais \textit{drifts} com o desbalanceamento?} Sim, no Agrawal. Os \textit{drifts} perdidos pelo DDM passam de 0\% (balanceado) para 30\% (razão 0,9:0,1), os alarmes falsos crescem, e o G-Mean fica significativamente abaixo do ADWIN com razão 0,9:0,1. O mesmo vale para o HDDM$_A$, que também monitora o erro global. No SEA, o DDM perde quase todos os \textit{drifts} já com classes balanceadas, e no STAGGER detecta todos. A dificuldade do \textit{stream} pesa tanto quanto o desbalanceamento.
+    \item \textbf{O DDM-OCI detecta mais, porém com mais alarmes falsos?} Não. Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, com razão 0,9:0,1, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios, e é o único detector significativamente melhor que o ADWIN. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}.
+
+    Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. O DDM-OCI, portanto, não deve ser usado sem desbalanceamento real.
+    \item \textbf{Detectores mais sensíveis melhoram o G-Mean no SEA?} Não. No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH, mas não ganham G-Mean.
+    \item \textbf{Nenhum detector é o melhor em todos os cenários?} Sim. O melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento. Ainda assim, o ADWIN original tem o melhor rank médio e só é superado de forma significativa pelo DDM-OCI com desbalanceamento forte, e por pouco ($0{,}008$). Recomendações:
+    \begin{itemize}
+        \item manter o ADWIN como padrão, sobretudo quando o grau de desbalanceamento é desconhecido;
+        \item considerar o DDM-OCI quando a classe minoritária é bem definida e rara;
+        \item nunca usar o DDM-OCI com classes balanceadas;
+        \item evitar o HDDM$_W$.
+    \end{itemize}
 \end{itemize}
 
-A configuração sem detector teve rank médio (3,36) melhor que DDM, DDM-OCI e HDDM$_W$. Ou seja, no \cdcms\ um detector ruim pode ser pior do que nenhum: cada alarme falso descarta o NL atual e reinicia o aprendizado com um modelo novo. Ao mesmo tempo, no STAGGER, cujos \textit{drifts} são os mais fortes, os melhores detectores superam a configuração sem detector em até 0,08 de G-Mean, o que confirma que a detecção contribui para o método quando é precisa.
+A configuração sem detector teve rank médio (3,31) melhor que DDM, DDM-OCI e HDDM$_W$, e o melhor rank no \textit{recall} minoritário. No \cdcms, um detector ruim pode ser pior do que nenhum, porque cada alarme falso descarta o NL atual e reinicia o aprendizado com um único modelo. A detecção ainda compensa quando é precisa:
+\begin{itemize}
+    \item no conjunto dos 180 pares, o ADWIN supera a configuração sem detector ($+0{,}006$ de G-Mean, Wilcoxon $p = 0{,}008$);
+    \item no STAGGER, cujos \textit{drifts} são os mais fortes, a vantagem chega a 0,054 (\textit{drift} abrupto, razão 0,8:0,2).
+\end{itemize}
+Essas diferenças são pequenas e mostram que, nos \textit{streams} estudados, a substituição periódica e a memória de modelos do \cdcms\ já respondem por boa parte da adaptação.
 
 % ======================================================================
 \section{Limitações}
@@ -300,9 +351,16 @@ A configuração sem detector teve rank médio (3,36) melhor que DDM, DDM-OCI e 
 % ======================================================================
 \section{Conclusão}
 
-Reimplementamos o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais. O piloto com uma semente indica que a escolha do detector afeta o G-Mean de forma significativa. O ADWIN, que é o detector padrão do código original, e o HDDM$_A$ tiveram os melhores ranks. O DDM-OCI se destacou apenas com desbalanceamento forte, e o HDDM$_W$ foi consistentemente o pior. O efeito do detector passa principalmente pelos alarmes falsos, pois cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Observamos também que o EM escolheu um único grupo na maioria dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo.
+Reimplementamos o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais, com 10 sementes (1.080 execuções no cluster do CIn). As principais conclusões são:
 
-Esses resultados precisam ser confirmados com as dez sementes da execução no cluster do CIn, que permitirá testar as diferenças entre detectores com mais poder estatístico. Os scripts já estão prontos para isso (Apêndice~A).
+\begin{itemize}
+    \item A escolha do detector afeta o G-Mean de forma significativa.
+    \item O ADWIN, detector padrão do código original, teve o melhor rank médio e o melhor equilíbrio entre \textit{drifts} perdidos e alarmes falsos.
+    \item O DDM-OCI só compensa com desbalanceamento forte, cenário em que foi o melhor, e é inadequado com classes balanceadas.
+    \item DDM e HDDM$_A$ pioram com o desbalanceamento, e o HDDM$_W$ foi o pior de forma consistente.
+\end{itemize}
+
+O efeito do detector passa principalmente pelos alarmes falsos: cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Observamos também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
 
 % ======================================================================
 \appendix
@@ -319,8 +377,12 @@ bash cluster/setup_env.sh
 .venv/bin/python run_experiment.py --stream sea --drift abrupt \
     --ir 0.1 --detector ddm_oci --seed 1
 
-# experimento completo no cluster (SLURM), 10 sementes
+# experimento completo no cluster Apuana (SLURM), 10 sementes:
+# 4 jobs de 12 CPUs na partição short-simple
 bash cluster/submit.sh 1-10
+
+# trazer os resultados do cluster
+rsync -az apuana:projeto-AMO-drift/experimento/results/ results/
 
 # tabelas e figuras deste relatório
 .venv/bin/python analyze.py --results results \
