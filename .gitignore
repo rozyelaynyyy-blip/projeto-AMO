@@ -11,3 +11,10 @@
 
 # Cópia compactada da pasta
 *.zip
+
+# Experimento em Python
+experimento/.venv/
+experimento/logs/
+experimento/logs_piloto/
+__pycache__/
+*.tmp
