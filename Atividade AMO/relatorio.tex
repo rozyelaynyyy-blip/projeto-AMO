@@ -8,6 +8,7 @@
 \usepackage{array}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{longtable}
 \usepackage{float}
 \usepackage{url}
 \usepackage[font=small,labelfont=bf]{caption}
@@ -74,9 +75,9 @@ Este relatório descreve a execução do experimento proposto no projeto: trocam
 A implementação de referência é o arquivo \texttt{CDCMS\_CIL\_GMean\_OSUS.java} do repositório público dos autores, escrito sobre o MOA \cite{bifet2010moa}. Usamos a variante \variante, que pondera os membros do comitê pelo G-Mean com decaimento temporal e aplica sobreamostragem, indicada pela sigla OS, ao treino do comitê principal; segundo \citeonline{chiu2025value}, é a variante com melhor desempenho geral. O código foi portado método a método, mantendo a mesma ordem de operações a cada exemplo:
 
 \begin{enumerate}
-    \item o comitê principal, chamado NL, prevê o exemplo, e o erro dessa previsão alimenta o detector;
+    \item o comitê principal, chamado NL, formado pelos modelos que aprendem o conceito atual e são treinados a cada exemplo, prevê o exemplo, e o erro dessa previsão alimenta o detector;
     \item sem alarme: a cada $b$ exemplos, o pior membro do NL vai para a memória, desde que seja suficientemente diferente dos modelos já guardados segundo a estatística Q de Yule, e um novo modelo entra no NL; se tiverem passado exatamente $b$ exemplos desde o último \textit{drift}, os modelos da memória são agrupados e os do mesmo grupo do modelo novo são recuperados para o NL;
-    \item com alarme: o NL vira o comitê antigo, OL, e seus membros vão para a memória; a memória é agrupada pelo algoritmo EM (\textit{Expectation-Maximization}) e um representante de cada grupo forma o NH, um comitê auxiliar heterogêneo, isto é, composto por modelos que aprenderam conceitos passados diferentes entre si, que não é treinado e serve para dar uma resposta rápida enquanto o novo NL ainda se adapta; por fim, um novo NL começa com um único modelo;
+    \item com alarme: o NL vira o comitê antigo, chamado OL, que continua votando mas deixa de ser treinado, e seus membros vão para a memória; a memória é agrupada pelo algoritmo EM (\textit{Expectation-Maximization}) e um representante de cada grupo forma o NH, um comitê auxiliar heterogêneo, isto é, composto por modelos que aprenderam conceitos passados diferentes entre si, que não é treinado e serve para dar uma resposta rápida enquanto o novo NL ainda se adapta; por fim, um novo NL começa com um único modelo;
     \item a previsão final combina NL, OL e NH, ponderados pelo G-Mean de cada um.
 \end{enumerate}
 
@@ -295,29 +296,18 @@ O custo computacional acompanha o número de alarmes. Cada alarme dispara um EM 
 % ======================================================================
 \section{Discussão}\label{sec:discussao}
 
-Comparamos os resultados com as expectativas da proposta.
+Comparando os resultados com as expectativas da proposta, o DDM perde mais \textit{drifts} com o desbalanceamento, no Agrawal. Os \textit{drifts} perdidos pelo DDM passam de 0\% com classes balanceadas para 30\% com razão 0,9:0,1, os alarmes falsos crescem, e o G-Mean fica significativamente abaixo do ADWIN com razão 0,9:0,1. O mesmo vale para o HDDM$_A$, que também monitora o erro global. No SEA, o DDM perde quase todos os \textit{drifts} já com classes balanceadas, e no STAGGER detecta todos. A dificuldade do \textit{stream} pesa tanto quanto o desbalanceamento.
 
-\begin{itemize}
-    \item \textbf{O DDM perde mais \textit{drifts} com o desbalanceamento?} Sim, no Agrawal. Os \textit{drifts} perdidos pelo DDM passam de 0\% com classes balanceadas para 30\% com razão 0,9:0,1, os alarmes falsos crescem, e o G-Mean fica significativamente abaixo do ADWIN com razão 0,9:0,1. O mesmo vale para o HDDM$_A$, que também monitora o erro global. No SEA, o DDM perde quase todos os \textit{drifts} já com classes balanceadas, e no STAGGER detecta todos. A dificuldade do \textit{stream} pesa tanto quanto o desbalanceamento.
-    \item \textbf{O DDM-OCI detecta mais, porém com mais alarmes falsos?} Não. Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, com razão 0,9:0,1, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios, e é o único detector significativamente melhor que o ADWIN. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}.
+Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, com razão 0,9:0,1, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios, e é o único detector significativamente melhor que o ADWIN. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}. Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. O DDM-OCI, portanto, não deve ser usado sem desbalanceamento real.
+ 
+No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH, mas não ganham G-Mean.
+   
+Nenhum detector é o melhor em todos os cenários, o melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento. Ainda assim, o ADWIN original tem o melhor rank médio e só é superado de forma significativa pelo DDM-OCI com desbalanceamento forte, e por uma diferença pequena, de $0{,}008$. 
 
-    Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. O DDM-OCI, portanto, não deve ser usado sem desbalanceamento real.
-    \item \textbf{Detectores mais sensíveis melhoram o G-Mean no SEA?} Não. No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH, mas não ganham G-Mean.
-    \item \textbf{Nenhum detector é o melhor em todos os cenários?} Sim. O melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento. Ainda assim, o ADWIN original tem o melhor rank médio e só é superado de forma significativa pelo DDM-OCI com desbalanceamento forte, e por uma diferença pequena, de $0{,}008$. Recomendações:
-    \begin{itemize}
-        \item manter o ADWIN como padrão, sobretudo quando o grau de desbalanceamento é desconhecido;
-        \item considerar o DDM-OCI quando a classe minoritária é bem definida e rara;
-        \item nunca usar o DDM-OCI com classes balanceadas;
-        \item evitar o HDDM$_W$.
-    \end{itemize}
-\end{itemize}
+A configuração sem detector teve rank médio de 3,31, melhor que DDM, DDM-OCI e HDDM$_W$, e o melhor rank no \textit{recall} minoritário. No \cdcms, um detector ruim pode ser pior do que nenhum, porque cada alarme falso descarta o NL atual e reinicia o aprendizado com um único modelo. 
 
-A configuração sem detector teve rank médio de 3,31, melhor que DDM, DDM-OCI e HDDM$_W$, e o melhor rank no \textit{recall} minoritário. No \cdcms, um detector ruim pode ser pior do que nenhum, porque cada alarme falso descarta o NL atual e reinicia o aprendizado com um único modelo. A detecção ainda compensa quando é precisa:
-\begin{itemize}
-    \item no conjunto dos 180 pares, o ADWIN supera a configuração sem detector por $0{,}006$ de G-Mean, com $p = 0{,}008$ no teste de Wilcoxon;
-    \item no STAGGER, cujos \textit{drifts} são os mais fortes, a vantagem chega a 0,054 no \textit{drift} abrupto com razão 0,8:0,2.
-\end{itemize}
-Essas diferenças são pequenas e mostram que, nos \textit{streams} estudados, a substituição periódica e a memória de modelos do \cdcms\ já respondem por boa parte da adaptação.
+De acordo com os resultados comentados, algumas considerações podem ser interessantes. Manter o ADWIN como padrão, sobretudo quando o grau de desbalanceamento é desconhecido. Considerar o DDM-OCI quando a classe minoritária é bem definida e rara. Nnunca usar o DDM-OCI com classes balanceadas. Evitar o HDDM$_W$.
+
 
 % ======================================================================
 \section{Limitações}
@@ -343,9 +333,47 @@ Reimplementamos o \cdcms\ em Python com o detector de \textit{drift} como parâm
 
 O efeito do detector passa principalmente pelos alarmes falsos: cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Observamos também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
 
+\bibliography{referencias}
+
 % ======================================================================
 \appendix
-\section{Como reproduzir}
+
+\section*{Apêndice A -- Lista de siglas}
+\addcontentsline{toc}{section}{Apêndice A -- Lista de siglas}
+
+\begin{small}
+\begin{longtable}{@{}p{3cm}p{12cm}@{}}
+\toprule
+\textbf{Sigla} & \textbf{Significado} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+ADWIN & \textit{ADaptive WINdowing}: detector de \textit{drift} baseado em janela adaptativa; detector original do \cdcms. \\
+AF & Alarmes falsos, medidos por 1.000 exemplos. \\
+\cdcms & \textit{Concept Drift handling based on Clustering in the Model Space for Class-Imbalanced Learning}: o método estudado. \\
+CIn & Centro de Informática da UFPE. \\
+DC & Distância crítica do pós-teste de Nemenyi. \\
+DDM & \textit{Drift Detection Method}: detector que monitora a taxa de erro global. \\
+DDM-OCI & \textit{Drift Detection Method for Online Class Imbalance}: detector que monitora o \textit{recall} da classe minoritária. \\
+EM & \textit{Expectation-Maximization}: algoritmo de agrupamento usado para agrupar os modelos da memória. \\
+G-Mean & Média geométrica dos \textit{recalls} das duas classes. \\
+HDDM$_A$ & \textit{Hoeffding Drift Detection Method} com médias simples. \\
+HDDM$_W$ & \textit{Hoeffding Drift Detection Method} com médias ponderadas. \\
+MOA & \textit{Massive Online Analysis}: plataforma em Java na qual o \cdcms\ original foi implementado. \\
+NH & Comitê auxiliar heterogêneo, formado a cada alarme por um representante de cada grupo da memória. \\
+NL & Comitê principal, que aprende o conceito atual. \\
+OL & Comitê antigo: o NL anterior ao último alarme, que continua votando mas não é mais treinado. \\
+OS & \textit{Oversampling}: sobreamostragem aplicada ao treino do NL. \\
+QOS & \textit{Quality of Service}: limites de uso de recursos de uma partição do SLURM. \\
+SLURM & \textit{Simple Linux Utility for Resource Management}: gerenciador de filas do cluster Apuana. \\
+UFPE & Universidade Federal de Pernambuco. \\
+Weka & \textit{Waikato Environment for Knowledge Analysis}: biblioteca em Java da qual vem o EM do código original. \\
+\end{longtable}
+\end{small}
+
+\section*{Apêndice B -- Como reproduzir}
+\addcontentsline{toc}{section}{Apêndice B -- Como reproduzir}
 
 Todo o código está na pasta \texttt{experimento/}. Os comandos abaixo são executados dentro dela.
 
@@ -370,7 +398,5 @@ rsync -az apuana:projeto-AMO-drift/experimento/results/ results/
     --out "../Atividade AMO/resultados"
 \end{verbatim}
 \end{small}
-
-\bibliography{referencias}
 
 \end{document}
