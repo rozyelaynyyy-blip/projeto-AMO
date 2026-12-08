@@ -245,15 +245,14 @@ A Comparação pareada com o ADWIN original, verifique a Tabela~\ref{tab:wilcoxo
 
 \subsection{Qualidade da detecção}
 
-A Tabela~\ref{tab:deteccao} mostra comportamentos bem distintos por \textit{stream}:
+A Tabela~\ref{tab:deteccao} mostra comportamentos bem distintos por \textit{stream}. SEA é o \textit{stream} mais difícil para todos os detectores. Os conceitos diferem apenas no limiar de $x_1 + x_2$, e o ruído de 10\% mascara a mudança no erro. Com classes balanceadas, todos perdem de 60\% a 100\% dos \textit{drifts}. Com classes desbalanceadas, o ADWIN é o que menos perde, 21\% e 25\%, com poucos alarmes falsos, até 0,06 por 1.000 exemplos, e atraso de cerca de 530 exemplos. O DDM perde mais de 80\% dos \textit{drifts} em todas as razões.
 
-\begin{itemize}
-    \item \textbf{SEA.} É o \textit{stream} mais difícil para todos os detectores. Os conceitos diferem apenas no limiar de $x_1 + x_2$, e o ruído de 10\% mascara a mudança no erro. Com classes balanceadas, todos perdem de 60\% a 100\% dos \textit{drifts}. Com classes desbalanceadas, o ADWIN é o que menos perde, 21\% e 25\%, com poucos alarmes falsos, até 0,06 por 1.000 exemplos, e atraso de cerca de 530 exemplos. O DDM perde mais de 80\% dos \textit{drifts} em todas as razões.
-    \item \textbf{STAGGER.} Quase todos os \textit{drifts} são detectados, porque cada mudança de conceito inverte o rótulo de boa parte do espaço. Atrasos negativos aparecem porque, no \textit{drift} gradual, a mistura de conceitos começa antes do ponto central $p$ e a janela de detecção começa em $p - w/2$. O problema são os alarmes falsos do DDM-OCI com classes balanceadas: 8,65 por 1.000 exemplos, ou cerca de 690 alarmes numa execução de 80 mil exemplos.
-    \item \textbf{Agrawal.} Com o desbalanceamento, DDM e HDDM$_A$ passam a perder mais \textit{drifts}, de 0\% para cerca de 30\%, e a gerar mais alarmes falsos: no DDM, eles vão de 0,05 para 0,87 por 1.000 exemplos e, no HDDM$_A$, de 0,03 para 1,07. O HDDM$_W$ quase não perde \textit{drifts}, mas chega a 1,54 alarme falso por 1.000 exemplos. O ADWIN perde de 9\% a 18\% dos \textit{drifts}, com no máximo 0,16 alarme falso por 1.000 exemplos. O DDM-OCI tem o comportamento oposto ao do HDDM$_W$: quase nenhum alarme falso com classes desbalanceadas, 0,02 por 1.000 exemplos, mas perde de 48\% a 56\% dos \textit{drifts}.
-\end{itemize}
+No STAGGER quase todos os \textit{drifts} são detectados, porque cada mudança de conceito inverte o rótulo de boa parte do espaço. Atrasos negativos aparecem porque, no \textit{drift} gradual, a mistura de conceitos começa antes do ponto central $p$ e a janela de detecção começa em $p - w/2$. O problema são os alarmes falsos do DDM-OCI com classes balanceadas: 8,65 por 1.000 exemplos, ou cerca de 690 alarmes numa execução de 80 mil exemplos.
 
-A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detector mais equilibrado: perde relativamente poucos \textit{drifts} sem gerar muitos alarmes falsos.
+O Agrawal com o desbalanceamento, DDM e HDDM$_A$ passam a perder mais \textit{drifts}, de 0\% para cerca de 30\%, e a gerar mais alarmes falsos: no DDM, eles vão de 0,05 para 0,87 por 1.000 exemplos e, no HDDM$_A$, de 0,03 para 1,07. O HDDM$_W$ quase não perde \textit{drifts}, mas chega a 1,54 alarme falso por 1.000 exemplos. O ADWIN perde de 9\% a 18\% dos \textit{drifts}, com no máximo 0,16 alarme falso por 1.000 exemplos. O DDM-OCI tem o comportamento oposto ao do HDDM$_W$: quase nenhum alarme falso com classes desbalanceadas, 0,02 por 1.000 exemplos, mas perde de 48\% a 56\% dos \textit{drifts}.
+
+
+A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detector mais equilibrado, perde relativamente poucos \textit{drifts} sem gerar muitos alarmes falsos.
 
 \begin{table}[H]
 \centering
