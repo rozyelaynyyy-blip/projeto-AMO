@@ -312,12 +312,10 @@ De acordo com os resultados comentados, algumas considerações podem ser intere
 % ======================================================================
 \section{Limitações}
 
-\begin{itemize}
-    \item \textbf{Reimplementação.} Os resultados vêm de uma reimplementação em Python, não do código original. Três componentes não são idênticos: a árvore de Hoeffding, que vem do \textit{river}; o EM, que vem do scikit-learn; e o ruído dos geradores, que segue o padrão do MOA, já que o material não o informa. Os números absolutos podem, portanto, diferir dos do artigo; a comparação entre detectores, que é o foco do estudo, não é afetada, porque todos usam a mesma implementação.
-    \item \textbf{Hiperparâmetros.} Usamos os valores padrão do código, não os da busca em grade dos autores, e não ajustamos os parâmetros de cada detector.
-    \item \textbf{Tolerância de detecção.} As métricas de detecção dependem da tolerância $\Delta$. O script de análise aceita outros valores pela opção \texttt{--tolerance}, o que permite verificar se as conclusões se mantêm.
-    \item \textbf{Apenas dados artificiais.} \textit{Streams} reais não foram usados, porque neles as posições dos \textit{drifts} são desconhecidas.
-\end{itemize}
+Os resultados vêm de uma reimplementação em Python, não do código original. Três componentes não são idênticos: a árvore de Hoeffding, que vem do \textit{river}; o EM, que vem do scikit-learn; e o ruído dos geradores, que segue o padrão do MOA, já que o material não o informa. Os números absolutos podem, portanto, diferir dos do artigo; a comparação entre detectores, que é o foco do estudo, não é afetada, porque todos usam a mesma implementação.
+
+Para os hiperparâmetros foi usado os valores padrão do código, não os da busca em grade dos autores, e não foi ajustado os parâmetros de cada detector. As métricas de detecção dependem da tolerância $\Delta$. O script de análise aceita outros valores pela opção \texttt{--tolerance}, o que permite verificar se as conclusões se mantêm. Também foi utilizado no projeto apenas dados artificiais. Os \textit{streams} reais não foram usados, porque neles as posições dos \textit{drifts} são desconhecidas.
+
 
 % ======================================================================
 \section{Conclusão}
