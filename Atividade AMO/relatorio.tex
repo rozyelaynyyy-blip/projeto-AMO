@@ -320,16 +320,10 @@ Para os hiperparâmetros foi usado os valores padrão do código, não os da bus
 % ======================================================================
 \section{Conclusão}
 
-Reimplementamos o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais, com 10 sementes, num total de 1.080 execuções no cluster do CIn. As principais conclusões são:
+Neste projeto foi reimplementado o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais, com 10 sementes, num total de 1.080 execuções no cluster do CIn. As principais conclusões são que a escolha do detector afeta o G-Mean de forma significativa. O ADWIN, detector padrão do código original, teve o melhor rank médio e o melhor equilíbrio entre \textit{drifts} perdidos e alarmes falsos. O DDM-OCI só compensa com desbalanceamento forte, cenário em que foi o melhor, e é inadequado com classes balanceadas. DDM e HDDM$_A$ pioram com o desbalanceamento, e o HDDM$_W$ foi o pior de forma consistente.
 
-\begin{itemize}
-    \item A escolha do detector afeta o G-Mean de forma significativa.
-    \item O ADWIN, detector padrão do código original, teve o melhor rank médio e o melhor equilíbrio entre \textit{drifts} perdidos e alarmes falsos.
-    \item O DDM-OCI só compensa com desbalanceamento forte, cenário em que foi o melhor, e é inadequado com classes balanceadas.
-    \item DDM e HDDM$_A$ pioram com o desbalanceamento, e o HDDM$_W$ foi o pior de forma consistente.
-\end{itemize}
 
-O efeito do detector passa principalmente pelos alarmes falsos: cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Observamos também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
+O efeito do detector passa principalmente pelos alarmes falsos, cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Foi observado também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
 
 \bibliography{referencias}
 
