@@ -76,7 +76,7 @@ A implementação de referência é o arquivo \texttt{CDCMS\_CIL\_GMean\_OSUS.ja
 \begin{enumerate}
     \item o comitê principal, chamado NL, prevê o exemplo, e o erro dessa previsão alimenta o detector;
     \item sem alarme: a cada $b$ exemplos, o pior membro do NL vai para a memória, desde que seja suficientemente diferente dos modelos já guardados segundo a estatística Q de Yule, e um novo modelo entra no NL; se tiverem passado exatamente $b$ exemplos desde o último \textit{drift}, os modelos da memória são agrupados e os do mesmo grupo do modelo novo são recuperados para o NL;
-    \item com alarme: o NL vira o comitê antigo, OL, e seus membros vão para a memória; a memória é agrupada, um representante de cada grupo forma o comitê heterogêneo, NH, e um novo NL começa com um único modelo;
+    \item com alarme: o NL vira o comitê antigo, OL, e seus membros vão para a memória; a memória é agrupada pelo algoritmo EM (\textit{Expectation-Maximization}) e um representante de cada grupo forma o NH, um comitê auxiliar heterogêneo, isto é, composto por modelos que aprenderam conceitos passados diferentes entre si, que não é treinado e serve para dar uma resposta rápida enquanto o novo NL ainda se adapta; por fim, um novo NL começa com um único modelo;
     \item a previsão final combina NL, OL e NH, ponderados pelo G-Mean de cada um.
 \end{enumerate}
 
@@ -272,12 +272,10 @@ A Figura~\ref{fig:tradeoff} resume esse compromisso. O ADWIN original é o detec
 
 Cada alarme fora do estado de \textit{drift} forma um novo comitê heterogêneo, por isso o número de NH formados acompanha quase exatamente o de alarmes, como mostra a Tabela~\ref{tab:uso}. As recuperações de modelos crescem menos que os alarmes, porque uma recuperação só ocorre quando se passam $b$ exemplos sem novo alarme, e alarmes muito próximos interrompem esse ciclo. Por exemplo, o DDM-OCI no STAGGER dispara em média 237 alarmes, mas faz só 8,1 recuperações.
 
-Dois resultados merecem destaque:
+É interessante destacar que o EM quase sempre escolheu um único grupo, isso ocorreu em 79\% dos 36.406 agrupamentos feitos após alarmes. Nesse caso, o código original não escolhe representantes de grupos: forma o NH com uma média de 7,4 modelos tirados em intervalos regulares da memória. Na prática, portanto, a diversidade heterogênea vem mais da amostragem da memória do que do agrupamento por descritores.
+  
+O custo computacional acompanha o número de alarmes. Cada alarme dispara um EM com validação cruzada sobre até 100 modelos. A configuração sem detector é a mais rápida, com média de 6 a 12 minutos por \textit{stream}. O HDDM$_W$ no Agrawal leva em média 61 minutos. A execução mais longa, do DDM-OCI no STAGGER gradual balanceado, teve 760 alarmes e levou 222 minutos.
 
-\begin{itemize}
-    \item \textbf{O EM quase sempre escolheu um único grupo.} Isso ocorreu em 79\% dos 36.406 agrupamentos feitos após alarmes. Nesse caso, o código original não escolhe representantes de grupos: forma o NH com uma média de 7,4 modelos tirados em intervalos regulares da memória. Na prática, portanto, a diversidade heterogênea vem mais da amostragem da memória do que do agrupamento por descritores.
-    \item \textbf{O custo computacional acompanha o número de alarmes.} Cada alarme dispara um EM com validação cruzada sobre até 100 modelos. A configuração sem detector é a mais rápida, com média de 6 a 12 minutos por \textit{stream}. O HDDM$_W$ no Agrawal leva em média 61 minutos. A execução mais longa, do DDM-OCI no STAGGER gradual balanceado, teve 760 alarmes e levou 222 minutos.
-\end{itemize}
 
 \begin{table}[H]
 \centering
