@@ -8,6 +8,7 @@
 \usepackage{array}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{longtable}
 \usepackage{float}
 \usepackage{url}
 \usepackage[font=small,labelfont=bf]{caption}
@@ -50,150 +51,95 @@
 % ======================================================================
 \section{Introdução}
 
-Em aprendizado on-line, os dados chegam como um fluxo contínuo, o \textit{data stream}, e costumam apresentar, ao mesmo tempo, mudança de conceito, ou \textit{concept drift}, e desbalanceamento de classes. \citeonline{chiu2025value} propuseram o \cdcms, um comitê de classificadores, ou \textit{ensemble}, que mantém uma memória de modelos de conceitos passados, chamada de diversidade heterogênea, e, quando um \textit{drift} é detectado, agrupa esses modelos e recupera os mais relevantes para se adaptar rapidamente. Os autores concluem, porém, que o método depende demais do detector de \textit{drift}: alarmes falsos prejudicaram o desempenho no \textit{stream} Luxembourg, e os \textit{drifts} suaves do SEA quase não foram detectados, deixando a parte heterogênea do método praticamente sem uso.
+Em um fluxo de dados, o classificador recebe os exemplos em sequência. Uma regra de decisão que hoje distingue bem duas classes pode perder precisão se a relação entre os atributos e a classe mudar ao longo do tempo. Essa mudança, conhecida como \textit{concept drift}, exige que o classificador se adapte durante o aprendizado \cite{gama2014survey}. Quando uma das classes é rara, a queda na sua taxa de acerto pode ter pouco efeito sobre o erro global. Assim, um detector que acompanha apenas esse erro pode demorar a sinalizar uma mudança que já afeta a classe minoritária \cite{wang2013ddmoci,wang2018systematic}.
 
-Este relatório descreve a execução do experimento proposto no projeto: trocamos apenas o detector de \textit{drift} do \cdcms, mantendo o restante do método fixo, e medimos o desempenho preditivo e a qualidade da detecção em \textit{streams} artificiais com \textit{drifts} conhecidos. Como o experimento precisava ser feito em Python e a implementação original é em Java, sobre o MOA, o \cdcms\ foi reimplementado em Python a partir do código-fonte dos autores. A Seção~\ref{sec:metodo} descreve essa reimplementação e todas as modificações feitas; as Seções~\ref{sec:resultados} e~\ref{sec:discussao} apresentam e discutem os resultados.
+O \cdcms, proposto por \citeonline{chiu2025value}, mantém em memória classificadores treinados em diferentes momentos do fluxo. Ao receber um alarme, o método pode recorrer a esses modelos enquanto um novo comitê aprende o conceito atual. O benefício dessa diversidade depende, portanto, de quando o detector sinaliza a mudança. No fluxo Luxembourg, os autores associaram falsos alarmes à perda de desempenho. No SEA, poucas mudanças suaves foram detectadas, o que limitou as oportunidades de usar os modelos em memória \cite{chiu2025value}.
 
-% ======================================================================
+Neste trabalho, investigamos como a escolha do detector afeta tanto a identificação das mudanças quanto a classificação dos exemplos. Na implementação original, os autores desenvolveram o \cdcms\ em Java sobre a plataforma Massive Online Analysis (MOA) \cite{bifet2010moa}. Para este experimento, adaptamos o código dos autores para Python. Nessa versão, comparamos os detectores em fluxos artificiais com pontos de mudança conhecidos, mantendo fixos os demais componentes do método. Com isso, podemos distinguir um alarme tardio de uma mudança perdida e examinar se as diferenças na detecção se refletem no uso da memória e no desempenho de cada classe.
+
 \section{Objetivos}
 
-\textbf{Objetivo geral.} Avaliar como a escolha do detector de \textit{drift} altera o desempenho preditivo do \cdcms\ e a quantidade de alarmes falsos e de \textit{drifts} perdidos em \textit{streams} desbalanceados.
+O objetivo geral é avaliar o efeito do detector de \textit{drift} sobre o desempenho preditivo do \cdcms\ e sobre a qualidade da detecção em fluxos com diferentes proporções de classe. Os objetivos específicos são:
 
-\textbf{Objetivos específicos.}
 \begin{itemize}
-    \item Tornar o detector um parâmetro trocável numa implementação do \cdcms\ em Python, mantendo o restante do método fixo.
-    \item Comparar o detector original do método com os detectores clássicos DDM, ADWIN e HDDM e com o DDM-OCI, um detector próprio para dados desbalanceados, em \textit{streams} artificiais com pontos de \textit{drift} conhecidos.
-    \item Relacionar a qualidade da detecção com o uso efetivo da diversidade heterogênea e com o \textit{recall} de cada classe.
+    \item Reimplementar o \cdcms\ em Python com uma interface que permita trocar o detector e manter fixos os demais componentes.
+    \item Comparar o ADWIN, detector de referência, com DDM, HDDM$_A$, HDDM$_W$ e DDM-OCI, além de uma configuração sem detector, em fluxos com mudanças abruptas e graduais.
+    \item Relacionar a frequência de falsos alarmes, as mudanças perdidas e o atraso na detecção ao uso dos classificadores em memória e ao \textit{recall} de cada classe.
 \end{itemize}
 
-% ======================================================================
 \section{Metodologia}\label{sec:metodo}
 
 \subsection{Reimplementação do \cdcms\ em Python}
 
-A implementação de referência é o arquivo \texttt{CDCMS\_CIL\_GMean\_OSUS.java} do repositório público dos autores, escrito sobre o MOA \cite{bifet2010moa}. Usamos a variante \variante, que pondera os membros do comitê pelo G-Mean com decaimento temporal e aplica sobreamostragem, indicada pela sigla OS, ao treino do comitê principal; segundo \citeonline{chiu2025value}, é a variante com melhor desempenho geral. O código foi portado método a método, mantendo a mesma ordem de operações a cada exemplo:
+Partimos da variante \variante\ de \citeonline{chiu2025value}, implementada no arquivo \texttt{CDCMS\_CIL\_GMean\_OSUS.java} sobre a plataforma Massive Online Analysis (MOA) \cite{bifet2010moa}. Nessa variante, o comitê principal aprende com sobreamostragem da classe minoritária e pondera seus classificadores pela média geométrica dos valores de \textit{recall} das duas classes (G-Mean). O cálculo dá maior peso aos exemplos recentes.
 
-\begin{enumerate}
-    \item o comitê principal, chamado NL, prevê o exemplo, e o erro dessa previsão alimenta o detector;
-    \item sem alarme: a cada $b$ exemplos, o pior membro do NL vai para a memória, desde que seja suficientemente diferente dos modelos já guardados segundo a estatística Q de Yule, e um novo modelo entra no NL; se tiverem passado exatamente $b$ exemplos desde o último \textit{drift}, os modelos da memória são agrupados e os do mesmo grupo do modelo novo são recuperados para o NL;
-    \item com alarme: o NL vira o comitê antigo, OL, e seus membros vão para a memória; a memória é agrupada pelo algoritmo EM (\textit{Expectation-Maximization}) e um representante de cada grupo forma o NH, um comitê auxiliar heterogêneo, isto é, composto por modelos que aprenderam conceitos passados diferentes entre si, que não é treinado e serve para dar uma resposta rápida enquanto o novo NL ainda se adapta; por fim, um novo NL começa com um único modelo;
-    \item a previsão final combina NL, OL e NH, ponderados pelo G-Mean de cada um.
-\end{enumerate}
+O comitê principal (NL) reúne os classificadores que aprendem o conceito atual. A cada exemplo, o NL prevê a classe antes de receber o rótulo verdadeiro para treinamento. Seu erro de previsão alimenta o detector, com valor 0 para acerto e 1 para erro. Na ausência de alarme, um modelo candidato entra no NL a cada $b$ exemplos. Se o comitê já estiver completo, o candidato ocupa a vaga do membro com pior desempenho, que pode ser incorporado à memória. Na primeira renovação após um alarme, a recuperação tem prioridade sobre a substituição periódica: o método agrupa o novo modelo com os classificadores armazenados e busca, no mesmo grupo, membros para recompor o NL.
 
-A Tabela~\ref{tab:componentes} mostra como cada componente do original foi implementado em Python. O código está na pasta \texttt{experimento/} do repositório do projeto.
+Quando há alarme, o comitê em uso passa a atuar como comitê anterior (OL). Seus classificadores continuam votando com o que aprenderam até a mudança, enquanto um novo NL inicia o treinamento com um único modelo. Os classificadores elegíveis do comitê anterior são copiados para a memória. O agrupamento dos modelos armazenados por maximização da esperança (\textit{Expectation-Maximization}, EM) orienta a composição de um comitê auxiliar heterogêneo (NH). Seus membros participam da previsão sem receber novo treinamento. Enquanto o NL aprende com os exemplos posteriores à mudança, a previsão final pode combinar os votos de NL, OL e NH, ponderados pelo G-Mean de cada comitê.
 
-\begin{table}[H]
+\subsection{Decisões de implementação}\label{sec:modificacoes}
+
+Os componentes da versão em Python estão em \texttt{experimento/cdcms\_cil/}. Para os classificadores de base, usamos árvores de Hoeffding \cite{domingos2000mining} da biblioteca River \cite{montiel2021river}, com folhas Naive Bayes, período de graça de 200 exemplos, $\delta=10^{-7}$ e $\tau=0{,}05$. Há uma diferença em relação ao MOA quando a probabilidade de um atributo é zero: nessa situação, a implementação do River ignora a contribuição do atributo, enquanto a do MOA zera o voto da classe.
+
+Para representar os exemplos de cada classe, reimplementamos o CluStream \cite{aggarwal2003clustream} a partir das classes Java \texttt{Clustream} e \texttt{ClustreamKernel}. Para agrupar os classificadores, usamos uma mistura gaussiana com covariância diagonal, implementada por \texttt{GaussianMixture} no scikit-learn \cite{pedregosa2011scikit}. Seguimos o critério do Weka para escolher o número de grupos: partimos de um grupo e aumentamos esse número enquanto a log-verossimilhança média melhora na validação cruzada em dez partições.
+
+Preservamos três decisões do código de referência que afetam a comparação. Ao copiar um classificador, a cópia compartilha com o original as estruturas CluStream. O modelo candidato aprende sem os pesos da sobreamostragem usada no NL. Quando a memória está cheia, o método usa a estatística $Q$ de Yule para identificar o membro mais semelhante ao modelo que pretende guardar. A substituição exige que o maior valor válido de $Q$ seja pelo menos $-0{,}8$ e que o modelo que entra tenha observado mais exemplos que o membro selecionado.
+
+A interface comum aos detectores recebe o erro do NL e a classe verdadeira. Registramos a posição de cada alarme, o número de vezes que se formou um NH, seu tamanho e a quantidade de modelos recuperados da memória em cada recuperação. Para reduzir o tempo de execução, reutilizamos as previsões de cada classificador dentro do mesmo exemplo e copiamos as árvores por serialização com \texttt{pickle}. Um teste automatizado compara o cálculo de Naive Bayes a partir das estatísticas das folhas com a previsão do River.
+
+\subsection{Fluxos de dados}
+
+Usamos os geradores SEA \cite{street2001streaming}, STAGGER \cite{schlimmer1986incremental} e Agrawal \cite{agrawal1993database}, nas sequências de conceitos do material suplementar de \citeonline{chiu2025supp} (Tabela~\ref{tab:streams}). Cada conceito ocupa 20.000 exemplos. No Agrawal3, o suplemento informa um total de 120.000 exemplos, embora a sequência indicada contenha cinco conceitos. Adotamos 100.000 exemplos para preservar tanto a sequência quanto o intervalo de 20.000 entre mudanças.
+
+\begin{table}[htbp]
 \centering
-\caption{Componentes do \cdcms\ original e sua implementação em Python.}
-\label{tab:componentes}
-\small
-\begin{tabular}{@{}p{4.6cm}p{9.4cm}@{}}
-\toprule
-\textbf{Original em Java/MOA} & \textbf{Implementação em Python} \\
-\midrule
-Laço principal e comitês NL, OL e NH & Portado linha a linha em \texttt{cdcms\_cil/model.py}. \\
-Hoeffding Tree com folhas Naive Bayes \cite{domingos2000mining} & \texttt{HoeffdingTreeClassifier} do \textit{river} \cite{montiel2021river}, com os mesmos parâmetros padrão do MOA. \\
-CluStream \cite{aggarwal2003clustream} com 10 micro-clusters por classe & Portado de \texttt{Clustream.java} e \texttt{ClustreamKernel.java} para \texttt{clustream.py}. \\
-EM do Weka com escolha do número de grupos por validação cruzada & \texttt{GaussianMixture} do scikit-learn \cite{pedregosa2011scikit}, covariância diagonal, com o mesmo procedimento de escolha, em \texttt{em.py}. \\
-Estatística Q de Yule e gestão da memória & Portadas linha a linha em \texttt{model.py}. \\
-Detectores de \textit{drift} & Interface comum em \texttt{detectors.py}; ver Seção~\ref{sec:detectores}. \\
-Geradores SEA, STAGGER e Agrawal do MOA & Reimplementados com NumPy em \texttt{streams.py}. \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Modificações realizadas}\label{sec:modificacoes}
-
-Esta seção registra todas as mudanças em relação à implementação original e o motivo de cada uma.
-
-\begin{enumerate}
-    \item \textbf{Detector como parâmetro.} No original, o detector é uma opção de linha de comando do MOA. Na versão em Python, todos os detectores seguem a mesma interface: recebem, a cada exemplo, o erro do NL, 0 ou 1, e a classe verdadeira, e devolvem se houve \textit{drift}. Cada alarme é registrado com sua posição no \textit{stream}, o que permite compará-lo com os \textit{drifts} reais.
-
-    \item \textbf{Identificação do detector original.} O artigo não informa o detector usado, mas o código dos autores usa por padrão o ADWIN \cite{bifet2007adwin}, por meio da classe \texttt{ADWINChangeDetector}. Por isso, nos resultados, ``ADWIN (original)'' é a configuração de referência. Como no MOA, ele só sinaliza \textit{drift} quando a estimativa de erro \emph{aumenta}; o ADWIN do \textit{river} sinaliza mudanças nos dois sentidos, então acrescentamos essa verificação.
-
-    \item \textbf{DDM-OCI portado do código dos autores.} O DDM-OCI \cite{wang2013ddmoci} não existe no \textit{river}. Ele foi portado linha a linha de \texttt{DDM\_OCI.java}, do mesmo repositório: monitora o \textit{recall} da classe minoritária com fator de esquecimento 0,999 e sinaliza \textit{drift} quando ele cai.
-
-    \item \textbf{Configuração sem detector.} Incluímos uma configuração que nunca sinaliza \textit{drift}. Nela o método conta apenas com a substituição periódica de modelos, o que mostra quanto a detecção contribui de fato.
-
-    \item \textbf{Geradores de \textit{streams} próprios.} Os geradores foram escritos em NumPy seguindo as definições do MOA, por três motivos: o \textit{river} não tem o conceito f5 do SEA, de limiar 4, usado pelos autores; o gerador Agrawal do \textit{river} rotula as classes de forma invertida em relação ao MOA; e a função 5 do Agrawal no \textit{river} compara o salário onde deveria comparar o empréstimo. Como o material suplementar \cite{chiu2025supp} não informa o ruído, usamos os valores padrão do MOA: 10\% de ruído no SEA e 5\% de perturbação no Agrawal.
-
-    \item \textbf{Árvore de Hoeffding do \textit{river}.} Em vez da árvore do MOA, usamos a do \textit{river}, com folhas Naive Bayes e os mesmos parâmetros: período de graça 200, $\delta = 10^{-7}$ e $\tau = 0{,}05$. Há uma pequena diferença na previsão Naive Bayes: o \textit{river} ignora atributos com probabilidade zero, enquanto o MOA zera o voto da classe.
-
-    \item \textbf{EM com scikit-learn.} O EM do Weka foi substituído pelo \texttt{GaussianMixture} do scikit-learn, com covariância diagonal, já que o Weka também modela cada atributo com uma normal independente. O número de grupos é escolhido como no Weka: começa em 1 e aumenta enquanto a log-verossimilhança média da validação cruzada em 10 partições melhorar.
-
-    \item \textbf{Registro de eventos.} Para relacionar a detecção com o uso da diversidade heterogênea, cada execução registra quantas vezes o NH foi formado e com quantos modelos, quantas recuperações da memória ocorreram e quantos modelos foram recuperados.
-
-    \item \textbf{Otimizações que não alteram resultados.} Para viabilizar o experimento em Python: as previsões de cada modelo são calculadas uma vez por exemplo e reaproveitadas; a previsão Naive Bayes foi reescrita lendo diretamente as estatísticas das folhas, com resultado idêntico ao do \textit{river}, verificado por um teste automatizado; e as árvores são copiadas com \texttt{pickle} em vez de \texttt{deepcopy}.
-\end{enumerate}
-
-Alguns comportamentos do código original foram mantidos de propósito, mesmo parecendo pouco intuitivos, para que a versão em Python seja fiel a ele: ao copiar um modelo, os dois CluStream são compartilhados entre a cópia e o original; o modelo candidato é treinado sem os pesos de sobreamostragem; e o limiar de similaridade 0,8 é multiplicado por $-1$, de modo que um modelo só é descartado quando a estatística Q com o mais parecido da memória é menor que $-0{,}8$.
-
-\subsection{Streams}
-
-Usamos três geradores do artigo de referência, nas versões e sequências de conceitos do material suplementar \cite{chiu2025supp}, listados na Tabela~\ref{tab:streams}: SEA \cite{street2001streaming}, STAGGER \cite{schlimmer1986incremental} e Agrawal \cite{agrawal1993database}. Cada conceito tem 20.000 exemplos, e a transição entre conceitos segue a sigmoide do \texttt{ConceptDriftStream} do MOA, com largura 1 no \textit{drift} abrupto ou de 2.000 exemplos no \textit{drift} gradual. O desbalanceamento é imposto por amostragem por rejeição: a cada passo sorteia-se a classe desejada e geram-se exemplos do conceito atual até obter um dessa classe. A classe 1 é sempre a minoritária, nas razões 0,8:0,2 e 0,9:0,1, além da razão 0,5:0,5, usada como controle. Os atributos numéricos são normalizados entre 0 e 1. No total, são $3 \times 2 \times 3 = 18$ \textit{streams}.
-
-\begin{table}[H]
-\centering
-\caption{\textit{Streams} artificiais usados, nas configurações SEA2, STAGGER2 e Agrawal3 de \citeonline{chiu2025supp}.}
+\caption{Configurações dos fluxos artificiais, adaptadas de \citeonline{chiu2025supp}.}
 \label{tab:streams}
 \small
-\begin{tabular}{@{}lccccl@{}}
+\begin{tabular}{@{}lrrrrl@{}}
 \toprule
-Stream & Exemplos & Drifts & Atr. nominais & Atr. numéricos & Sequência de conceitos \\
+Fluxo & Exemplos & Mudanças & Nominais & Numéricos & Sequência de conceitos \\
 \midrule
-SEA     & 100.000 & 4 & 0 & 3 & f5 $\to$ f1 $\to$ f4 $\to$ f3 $\to$ f2 \\
-STAGGER & 80.000  & 3 & 3 & 0 & f2 $\to$ f3 $\to$ f1 $\to$ f2 \\
-Agrawal & 100.000 & 4 & 3 & 6 & f4 $\to$ f2 $\to$ f1 $\to$ f3 $\to$ f4 \\
+SEA2 & 100.000 & 4 & 0 & 3 & f5 $\to$ f1 $\to$ f4 $\to$ f3 $\to$ f2 \\
+STAGGER2 & 80.000 & 3 & 3 & 0 & f2 $\to$ f3 $\to$ f1 $\to$ f2 \\
+Agrawal3 & 100.000 & 4 & 3 & 6 & f4 $\to$ f2 $\to$ f1 $\to$ f3 $\to$ f4 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-O material suplementar indica 120.000 exemplos para o Agrawal3, mas também diz que cada conceito tem 20.000 exemplos, e a sequência tem 5 conceitos. Adotamos 20.000 por conceito, num total de 100.000, mantendo os \textit{drifts} a cada 20.000 exemplos, como nos outros \textit{streams}.
+Implementamos os geradores em NumPy para reproduzir as definições do MOA, incluindo o conceito f5 do SEA, com limiar 4. Isso também preservou a codificação das classes do Agrawal e o uso do valor do empréstimo na função 5. Como o suplemento não especifica o ruído, adotamos os padrões do MOA: 10\% de ruído no SEA e 5\% de perturbação no Agrawal. Os atributos numéricos foram normalizados no intervalo de 0 a 1.
+
+A transição entre conceitos segue a sigmoide do gerador \texttt{ConceptDriftStream} do MOA, com largura de um exemplo nas mudanças abruptas e de 2.000 nas graduais. Controlamos as proporções de classe por amostragem por rejeição: a cada passo, sorteamos a classe desejada e geramos exemplos até obter um dessa classe. A classe 1 corresponde a 20\% ou 10\% dos exemplos em expectativa nos fluxos desbalanceados. No controle balanceado, cada classe tem probabilidade de 50\%. O cruzamento dos três geradores com dois tipos de mudança e três proporções de classe resulta em 18 condições de fluxo.
 
 \subsection{Detectores avaliados}\label{sec:detectores}
 
-\begin{itemize}
-    \item \textbf{ADWIN (original)} \cite{bifet2007adwin}: janela adaptativa, $\delta = 0{,}002$; só sinaliza aumentos do erro.
-    \item \textbf{DDM} \cite{gama2004ddm}: monitora a taxa de erro global; \textit{drift} quando ela passa 3 desvios-padrão acima do mínimo histórico.
-    \item \textbf{HDDM$_A$} e \textbf{HDDM$_W$} \cite{frias2015hddm}: limites de Hoeffding, médias simples no HDDM$_A$ ou ponderadas no HDDM$_W$; testes unilaterais, confiança de \textit{drift} 0,001.
-    \item \textbf{DDM-OCI} \cite{wang2013ddmoci}: monitora o \textit{recall} da classe minoritária.
-    \item \textbf{Sem detector}: nunca sinaliza \textit{drift}; serve como ablação.
-\end{itemize}
+Adotamos como referência o ADWIN, detector padrão do código dos autores. O ADWIN compara segmentos de uma janela de tamanho adaptativo \cite{bifet2007adwin}. Usamos $\delta=0{,}002$ e, para reproduzir a classe \texttt{ADWINChangeDetector} do MOA, aceitamos o alarme do River somente quando a estimativa de erro aumenta. O DDM acompanha a taxa de erro e sua variabilidade, sinalizando mudança quando a soma da taxa e do desvio-padrão atinge o limite de controle de três desvios-padrão em relação à referência histórica \cite{gama2004ddm}.
 
-Todos usam os parâmetros padrão do MOA, que coincidem com os do \textit{river}.
+Também avaliamos as duas variantes de HDDM, que empregam limites de Hoeffding. O HDDM$_A$ usa médias aritméticas e o HDDM$_W$ atribui maior peso às observações recentes. Em ambos, usamos testes unilaterais com parâmetro de confiança de mudança igual a 0,001 \cite{frias2015hddm}. Já o DDM-OCI acompanha o \textit{recall} da classe estimada como minoritária, com fator de esquecimento de 0,999. Reimplementamos esse detector a partir da classe \texttt{DDM\_OCI.java}, seguindo o método de \citeonline{wang2013ddmoci}.
+
+A sexta configuração desativa os alarmes e preserva a renovação periódica do NL. Ela serve de controle para avaliar a contribuição das adaptações acionadas pelo detector.
 
 \subsection{Hiperparâmetros do \cdcms}
 
-Os hiperparâmetros são os valores padrão do código dos autores, iguais para todos os detectores: comitê de $10$ modelos, memória de $10 \times 10 = 100$ modelos, intervalo $b = 500$ exemplos, fator de esquecimento do G-Mean $0{,}999$, fator de esquecimento do tamanho das classes $\theta = 0{,}99$, limiar de similaridade $0{,}8$, e CluStream com 10 micro-clusters por classe e horizonte de 1.000 exemplos. O artigo menciona uma busca em grade para ajustar os hiperparâmetros, mas os valores escolhidos não estão no material disponível; por isso usamos os padrões do código.
+Como os valores selecionados pela busca em grade do artigo não constam no material consultado, adotamos os padrões do código dos autores em todas as configurações. O NL comporta dez classificadores, a memória armazena até 100 modelos e o intervalo de renovação é $b=500$ exemplos. Usamos fator de esquecimento de 0,999 para o G-Mean e de 0,99 para estimar a frequência das classes. O parâmetro de similaridade é 0,8, aplicado com sinal negativo na comparação por $Q$. Cada CluStream mantém até dez microgrupos por classe, com horizonte de 1.000 exemplos.
 
-\subsection{Métricas}
+\subsection{Métricas e análise estatística}
 
-\textbf{Desempenho preditivo.} A avaliação é prequencial, ou \textit{test-then-train}: cada exemplo é usado primeiro para testar e depois para treinar. O \textit{recall} de cada classe é calculado com fator de esquecimento $0{,}999$ \cite{gama2013evaluating}, e o G-Mean é a média geométrica dos dois \textit{recalls}. As métricas são amostradas a cada 500 exemplos, e o valor de uma execução é a média dessas amostras, como em \citeonline{chiu2025value}.
+Avaliamos as previsões em ordem de chegada: para cada exemplo, o comitê prevê a classe antes de receber o rótulo para treinamento. Nesse protocolo prequencial \cite{gama2013evaluating}, calculamos o \textit{recall} de cada classe com fator de esquecimento de 0,999. O G-Mean corresponde à raiz quadrada do produto desses dois valores. Registramos as métricas a cada 500 exemplos e resumimos cada execução pela média dos registros, seguindo \citeonline{chiu2025value}.
 
-\textbf{Qualidade da detecção.} Para cada \textit{drift} real na posição $p$, com largura $w$, consideramos a janela $[p - w/2,\ p + w/2 + \Delta]$, com tolerância $\Delta = 5.000$ exemplos, um quarto de conceito. O \textit{drift} é \textbf{detectado} se houver alarme nessa janela, e o \textbf{atraso} é a distância entre o primeiro desses alarmes e $p$. Todo alarme que não é a primeira detecção de algum \textit{drift} conta como \textbf{alarme falso}, inclusive alarmes repetidos logo após um \textit{drift} verdadeiro, já que cada alarme reinicia o comitê principal. Reportamos a porcentagem de \textit{drifts} perdidos, os alarmes falsos por 1.000 exemplos e o atraso médio.
+Para avaliar a detecção, associamos a cada mudança conhecida, de centro $p$ e largura $w$, a janela $[p-w/2,\,p+w/2+\Delta]$. A tolerância $\Delta$ é de 5.000 exemplos, um quarto da duração de um conceito. O primeiro alarme na janela conta como detecção. Se ele ocorre na posição $a$, o atraso é $a-p$, de modo que um valor negativo indica um alarme anterior ao centro da transição. Uma janela sem alarme corresponde a uma mudança perdida. Os demais alarmes, inclusive os repetidos na mesma janela, contam como falsos, pois cada um reinicia o NL. Reportamos a porcentagem de mudanças perdidas, os falsos alarmes por 1.000 exemplos e o atraso médio entre as mudanças detectadas.
 
-\textbf{Comparação estatística.} Os detectores são comparados pelo teste de Friedman seguido do pós-teste de Nemenyi \cite{demsar2006statistical}, usando como blocos os 18 \textit{streams}, cada um com a média das sementes, e $\alpha = 0{,}05$. Como complemento, o ADWIN original é comparado com cada configuração pelo teste de Wilcoxon pareado, para cada razão de desbalanceamento, sobre os pares formados por \textit{stream}, tipo de \textit{drift} e semente.
+Para comparar o G-Mean e o \textit{recall} de cada classe entre as seis configurações, calculamos a média das sementes em cada uma das 18 condições de fluxo. Cada condição constitui um bloco no teste de Friedman, seguido da comparação de postos pelo procedimento de Nemenyi, com $\alpha=0{,}05$ \cite{demsar2006statistical}. Em uma análise complementar do G-Mean, comparamos o ADWIN a cada alternativa pelo teste de Wilcoxon pareado. Fizemos essa comparação separadamente para cada proporção de classe, emparelhando execuções com o mesmo gerador, tipo de mudança e semente.
 
 \subsection{Protocolo e execução}
 
-As 108 combinações de detector e \textit{stream} foram executadas com 10 sementes cada, num total de \NumExecucoes\ execuções. A semente controla tanto a geração do \textit{stream} quanto o modelo, então, para cada semente, todos os detectores recebem exatamente os mesmos dados. O experimento teve duas etapas:
+As seis configurações aplicadas às 18 condições de fluxo produziram 108 combinações. Executamos cada combinação com dez sementes, totalizando \NumExecucoes\ execuções. A semente controla a geração dos dados e a inicialização do modelo. Assim, dentro de uma mesma condição e semente, todas as configurações recebem a mesma sequência de exemplos.
 
-\begin{itemize}
-    \item \textbf{Piloto local.} As 108 configurações com a semente 1, num computador com 8 núcleos, para validar o código e estimar o custo.
-    \item \textbf{Execução completa no cluster do CIn.} As 10 sementes, no cluster Apuana, via SLURM. Os resultados deste relatório vêm desta etapa.
-\end{itemize}
+Primeiro, executamos as 108 combinações com a semente 1 em um computador de oito núcleos para validar a implementação e estimar o custo. Em seguida, executamos as dez sementes no cluster Apuana do CIn, com escalonamento pelo SLURM. Os resultados apresentados na Seção~\ref{sec:resultados} provêm dessa segunda etapa. Para usar as mesmas versões das bibliotecas do piloto, o script \texttt{setup\_env.sh} instalou o Python 3.12.3 no diretório do usuário com o gerenciador \texttt{uv}. O Python 3.10 disponível no cluster era anterior à versão exigida pelas versões de SciPy e Matplotlib adotadas no experimento.
 
-A execução no cluster exigiu três ajustes, registrados nos scripts da pasta \texttt{experimento/cluster/}:
+A partição \texttt{short-simple} permitia quatro tarefas simultâneas por usuário, com limites totais de 48 CPUs e 64~GB de memória. Distribuímos as configurações entre quatro tarefas, cada uma com 12 CPUs e até 12 execuções em paralelo. Como um dos nós compartilhados processou sua fila mais lentamente, redistribuímos as configurações ainda não iniciadas entre três novas tarefas. Cada execução grava um arquivo próprio, e os scripts em \texttt{experimento/cluster/} identificam os resultados já concluídos.
 
-\begin{enumerate}
-    \item \textbf{Versão do Python.} O Apuana oferece Python 3.10, e as versões de \textit{scipy} e \textit{matplotlib} usadas exigem 3.11 ou mais. O script \texttt{setup\_env.sh} instala o Python 3.12.3, a mesma versão do piloto, na pasta do usuário com o gerenciador \texttt{uv}, sem permissão de administrador, e cria o ambiente com as mesmas versões de bibliotecas.
-    \item \textbf{Limite de jobs por usuário.} A QOS da partição \texttt{short-simple} permite a cada usuário no máximo 4 jobs simultâneos, 48 CPUs e 64~GB de memória. Um \textit{job array} com uma configuração por tarefa ficaria restrito a 4 execuções simultâneas. Por isso, a lista de configurações foi dividida em 4 fatias, cada uma executada por um job com 12 CPUs que roda 12 configurações em paralelo, totalizando 48 execuções simultâneas.
-    \item \textbf{Rebalanceamento.} Um dos nós, compartilhado com outros usuários, ficou bem mais lento que os demais. Quando os outros três jobs terminaram, as configurações ainda não iniciadas da fatia lenta foram redistribuídas em três novos jobs. Isso é seguro porque cada execução grava um arquivo próprio e execuções já concluídas são puladas.
-\end{enumerate}
-
-\textbf{Reprodutibilidade.} As 108 execuções da semente 1 no cluster produziram resultados idênticos aos do piloto local: mesmo G-Mean, mesmos alarmes e mesmas curvas. A implementação é, portanto, determinística e independente da máquina.
-
-\textbf{Custo.} No cluster, uma execução levou em média \TempoMedioMin\ minutos, com máximo de \TempoMaxMin\ minutos, num total de \TempoTotalHoras\ horas de processamento. O experimento completo levou cerca de 8 horas e 45 minutos de tempo real.
+Nas 108 combinações da semente 1, o piloto e o cluster produziram os mesmos valores de G-Mean, as mesmas posições de alarme e as mesmas curvas de desempenho. No Apuana, o tempo médio por execução foi de \TempoMedioMin\ minutos e o máximo foi de \TempoMaxMin\ minutos. A soma dos tempos individuais foi de \TempoTotalHoras\ horas. Com as execuções em paralelo, o experimento terminou em aproximadamente 8 horas e 45 minutos.
 
 % ======================================================================
 \section{Resultados}\label{sec:resultados}
@@ -295,57 +241,76 @@ O custo computacional acompanha o número de alarmes. Cada alarme dispara um EM 
 % ======================================================================
 \section{Discussão}\label{sec:discussao}
 
-Comparamos os resultados com as expectativas da proposta.
+Comparando os resultados com as expectativas da proposta, o DDM perde mais \textit{drifts} com o desbalanceamento, no Agrawal. Os \textit{drifts} perdidos pelo DDM passam de 0\% com classes balanceadas para 30\% com razão 0,9:0,1, os alarmes falsos crescem, e o G-Mean fica significativamente abaixo do ADWIN com razão 0,9:0,1. O mesmo vale para o HDDM$_A$, que também monitora o erro global. No SEA, o DDM perde quase todos os \textit{drifts} já com classes balanceadas, e no STAGGER detecta todos. A dificuldade do \textit{stream} pesa tanto quanto o desbalanceamento.
 
-\begin{itemize}
-    \item \textbf{O DDM perde mais \textit{drifts} com o desbalanceamento?} Sim, no Agrawal. Os \textit{drifts} perdidos pelo DDM passam de 0\% com classes balanceadas para 30\% com razão 0,9:0,1, os alarmes falsos crescem, e o G-Mean fica significativamente abaixo do ADWIN com razão 0,9:0,1. O mesmo vale para o HDDM$_A$, que também monitora o erro global. No SEA, o DDM perde quase todos os \textit{drifts} já com classes balanceadas, e no STAGGER detecta todos. A dificuldade do \textit{stream} pesa tanto quanto o desbalanceamento.
-    \item \textbf{O DDM-OCI detecta mais, porém com mais alarmes falsos?} Não. Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, com razão 0,9:0,1, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios, e é o único detector significativamente melhor que o ADWIN. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}.
+Com classes desbalanceadas, o DDM-OCI quase não tem alarmes falsos, mas é o que mais perde \textit{drifts}. Ainda assim, com razão 0,9:0,1, tem o melhor G-Mean e o melhor \textit{recall} minoritário médios, e é o único detector significativamente melhor que o ADWIN. Isso sugere que, nesse cenário, evitar reinicializações desnecessárias do comitê vale mais do que detectar todos os \textit{drifts}. Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. O DDM-OCI, portanto, não deve ser usado sem desbalanceamento real.
+ 
+No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH, mas não ganham G-Mean.
+   
+Nenhum detector é o melhor em todos os cenários, o melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento. Ainda assim, o ADWIN original tem o melhor rank médio e só é superado de forma significativa pelo DDM-OCI com desbalanceamento forte, e por uma diferença pequena, de $0{,}008$. 
 
-    Com classes balanceadas, o DDM-OCI gera muitos alarmes falsos. Ele escolhe a classe monitorada pelo menor tamanho estimado; quando as classes têm o mesmo tamanho, essa escolha oscila, e o \textit{recall} monitorado salta entre as duas classes. O DDM-OCI, portanto, não deve ser usado sem desbalanceamento real.
-    \item \textbf{Detectores mais sensíveis melhoram o G-Mean no SEA?} Não. No SEA, todas as configurações ficam a menos de 0,02 de G-Mean uma da outra, inclusive a sem detector. A substituição periódica de modelos basta para acompanhar mudanças tão sutis. Detectores sensíveis, como o HDDM$_W$, formam mais NH, mas não ganham G-Mean.
-    \item \textbf{Nenhum detector é o melhor em todos os cenários?} Sim. O melhor detector varia com o \textit{stream}, o tipo de \textit{drift} e a razão de desbalanceamento. Ainda assim, o ADWIN original tem o melhor rank médio e só é superado de forma significativa pelo DDM-OCI com desbalanceamento forte, e por uma diferença pequena, de $0{,}008$. Recomendações:
-    \begin{itemize}
-        \item manter o ADWIN como padrão, sobretudo quando o grau de desbalanceamento é desconhecido;
-        \item considerar o DDM-OCI quando a classe minoritária é bem definida e rara;
-        \item nunca usar o DDM-OCI com classes balanceadas;
-        \item evitar o HDDM$_W$.
-    \end{itemize}
-\end{itemize}
+A configuração sem detector teve rank médio de 3,31, melhor que DDM, DDM-OCI e HDDM$_W$, e o melhor rank no \textit{recall} minoritário. No \cdcms, um detector ruim pode ser pior do que nenhum, porque cada alarme falso descarta o NL atual e reinicia o aprendizado com um único modelo. 
 
-A configuração sem detector teve rank médio de 3,31, melhor que DDM, DDM-OCI e HDDM$_W$, e o melhor rank no \textit{recall} minoritário. No \cdcms, um detector ruim pode ser pior do que nenhum, porque cada alarme falso descarta o NL atual e reinicia o aprendizado com um único modelo. A detecção ainda compensa quando é precisa:
-\begin{itemize}
-    \item no conjunto dos 180 pares, o ADWIN supera a configuração sem detector por $0{,}006$ de G-Mean, com $p = 0{,}008$ no teste de Wilcoxon;
-    \item no STAGGER, cujos \textit{drifts} são os mais fortes, a vantagem chega a 0,054 no \textit{drift} abrupto com razão 0,8:0,2.
-\end{itemize}
-Essas diferenças são pequenas e mostram que, nos \textit{streams} estudados, a substituição periódica e a memória de modelos do \cdcms\ já respondem por boa parte da adaptação.
+De acordo com os resultados comentados, algumas considerações podem ser interessantes. Manter o ADWIN como padrão, sobretudo quando o grau de desbalanceamento é desconhecido. Considerar o DDM-OCI quando a classe minoritária é bem definida e rara. Nnunca usar o DDM-OCI com classes balanceadas. Evitar o HDDM$_W$.
+
 
 % ======================================================================
 \section{Limitações}
 
-\begin{itemize}
-    \item \textbf{Reimplementação.} Os resultados vêm de uma reimplementação em Python, não do código original. Três componentes não são idênticos: a árvore de Hoeffding, que vem do \textit{river}; o EM, que vem do scikit-learn; e o ruído dos geradores, que segue o padrão do MOA, já que o material não o informa. Os números absolutos podem, portanto, diferir dos do artigo; a comparação entre detectores, que é o foco do estudo, não é afetada, porque todos usam a mesma implementação.
-    \item \textbf{Hiperparâmetros.} Usamos os valores padrão do código, não os da busca em grade dos autores, e não ajustamos os parâmetros de cada detector.
-    \item \textbf{Tolerância de detecção.} As métricas de detecção dependem da tolerância $\Delta$. O script de análise aceita outros valores pela opção \texttt{--tolerance}, o que permite verificar se as conclusões se mantêm.
-    \item \textbf{Apenas dados artificiais.} \textit{Streams} reais não foram usados, porque neles as posições dos \textit{drifts} são desconhecidas.
-\end{itemize}
+Os resultados vêm de uma reimplementação em Python, não do código original. Três componentes não são idênticos: a árvore de Hoeffding, que vem do \textit{river}; o EM, que vem do scikit-learn; e o ruído dos geradores, que segue o padrão do MOA, já que o material não o informa. Os números absolutos podem, portanto, diferir dos do artigo; a comparação entre detectores, que é o foco do estudo, não é afetada, porque todos usam a mesma implementação.
+
+Para os hiperparâmetros foi usado os valores padrão do código, não os da busca em grade dos autores, e não foi ajustado os parâmetros de cada detector. As métricas de detecção dependem da tolerância $\Delta$. O script de análise aceita outros valores pela opção \texttt{--tolerance}, o que permite verificar se as conclusões se mantêm. Também foi utilizado no projeto apenas dados artificiais. Os \textit{streams} reais não foram usados, porque neles as posições dos \textit{drifts} são desconhecidas.
+
 
 % ======================================================================
 \section{Conclusão}
 
-Reimplementamos o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais, com 10 sementes, num total de 1.080 execuções no cluster do CIn. As principais conclusões são:
+Neste projeto foi reimplementado o \cdcms\ em Python com o detector de \textit{drift} como parâmetro e comparamos seis configurações em 18 \textit{streams} artificiais, com 10 sementes, num total de 1.080 execuções no cluster do CIn. As principais conclusões são que a escolha do detector afeta o G-Mean de forma significativa. O ADWIN, detector padrão do código original, teve o melhor rank médio e o melhor equilíbrio entre \textit{drifts} perdidos e alarmes falsos. O DDM-OCI só compensa com desbalanceamento forte, cenário em que foi o melhor, e é inadequado com classes balanceadas. DDM e HDDM$_A$ pioram com o desbalanceamento, e o HDDM$_W$ foi o pior de forma consistente.
 
-\begin{itemize}
-    \item A escolha do detector afeta o G-Mean de forma significativa.
-    \item O ADWIN, detector padrão do código original, teve o melhor rank médio e o melhor equilíbrio entre \textit{drifts} perdidos e alarmes falsos.
-    \item O DDM-OCI só compensa com desbalanceamento forte, cenário em que foi o melhor, e é inadequado com classes balanceadas.
-    \item DDM e HDDM$_A$ pioram com o desbalanceamento, e o HDDM$_W$ foi o pior de forma consistente.
-\end{itemize}
 
-O efeito do detector passa principalmente pelos alarmes falsos: cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Observamos também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
+O efeito do detector passa principalmente pelos alarmes falsos, cada alarme reinicia o comitê principal e dispara um agrupamento caro da memória. Por isso, um detector ruim chega a ser pior do que nenhum detector. Foi observado também que o EM escolheu um único grupo em quase 80\% dos agrupamentos, o que limita o papel do agrupamento na formação do comitê heterogêneo. Esse ponto merece investigação futura, junto com o ajuste dos parâmetros de cada detector e a avaliação em \textit{streams} reais.
+
+\bibliography{referencias}
 
 % ======================================================================
 \appendix
-\section{Como reproduzir}
+
+\section*{Apêndice A -- Lista de siglas}
+\addcontentsline{toc}{section}{Apêndice A -- Lista de siglas}
+
+\begin{small}
+\begin{longtable}{@{}p{3cm}p{12cm}@{}}
+\toprule
+\textbf{Sigla} & \textbf{Significado} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+ADWIN & \textit{ADaptive WINdowing}: detector de \textit{drift} baseado em janela adaptativa; detector original do \cdcms. \\
+AF & Alarmes falsos, medidos por 1.000 exemplos. \\
+\cdcms & \textit{Concept Drift handling based on Clustering in the Model Space for Class-Imbalanced Learning}: o método estudado. \\
+CIn & Centro de Informática da UFPE. \\
+DC & Distância crítica do pós-teste de Nemenyi. \\
+DDM & \textit{Drift Detection Method}: detector que monitora a taxa de erro global. \\
+DDM-OCI & \textit{Drift Detection Method for Online Class Imbalance}: detector que monitora o \textit{recall} da classe minoritária. \\
+EM & \textit{Expectation-Maximization}: algoritmo de agrupamento usado para agrupar os modelos da memória. \\
+G-Mean & Média geométrica dos \textit{recalls} das duas classes. \\
+HDDM$_A$ & \textit{Hoeffding Drift Detection Method} com médias simples. \\
+HDDM$_W$ & \textit{Hoeffding Drift Detection Method} com médias ponderadas. \\
+MOA & \textit{Massive Online Analysis}: plataforma em Java na qual o \cdcms\ original foi implementado. \\
+NH & Comitê auxiliar heterogêneo, formado a cada alarme por um representante de cada grupo da memória. \\
+NL & Comitê principal, que aprende o conceito atual. \\
+OL & Comitê antigo: o NL anterior ao último alarme, que continua votando mas não é mais treinado. \\
+OS & \textit{Oversampling}: sobreamostragem aplicada ao treino do NL. \\
+QOS & \textit{Quality of Service}: limites de uso de recursos de uma partição do SLURM. \\
+SLURM & \textit{Simple Linux Utility for Resource Management}: gerenciador de filas do cluster Apuana. \\
+UFPE & Universidade Federal de Pernambuco. \\
+Weka & \textit{Waikato Environment for Knowledge Analysis}: biblioteca em Java da qual vem o EM do código original. \\
+\end{longtable}
+\end{small}
+
+\section*{Apêndice B -- Como reproduzir}
+\addcontentsline{toc}{section}{Apêndice B -- Como reproduzir}
 
 Todo o código está na pasta \texttt{experimento/}. Os comandos abaixo são executados dentro dela.
 
@@ -370,7 +335,5 @@ rsync -az apuana:projeto-AMO-drift/experimento/results/ results/
     --out "../Atividade AMO/resultados"
 \end{verbatim}
 \end{small}
-
-\bibliography{referencias}
 
 \end{document}
